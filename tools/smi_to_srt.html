@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMI → SRT 자막 변환기</title>
+    <meta name="description" content="SAMI(.smi) 자막을 SRT로 변환. EUC-KR/UTF-8 자동 인식, 다국어 자막 선택, 싱크 조절. 파일은 서버로 전송되지 않고 브라우저에서만 처리됩니다.">
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 860px; margin: 40px auto; padding: 20px; color: #2b2d42; }
+        h1 { text-align: center; margin: 10px 0 6px; }
+        .sub { text-align: center; color: #666; margin: 0 0 24px; font-size: 14px; }
+        .guide-text { color: #555; background: #eee; padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
+        #drop { border: 2px dashed #8e44ad; border-radius: 12px; padding: 40px 20px; text-align: center; cursor: pointer; background: #faf6fc; transition: background .15s; }
+        #drop.over { background: #efe2f6; }
+        #drop b { color: #8e44ad; }
+        .options { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; margin: 20px 0; padding: 14px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+        .options label { display: flex; align-items: center; gap: 6px; }
+        .options input[type=number] { width: 90px; padding: 5px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 10px 16px; font-size: 14px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; }
+        .btn-all { background: #2e86de; width: 100%; padding: 12px; font-size: 15px; margin-top: 10px; }
+        .btn-dl { background: #16a085; }
+        .btn-rm { background: #bbb; }
+        .file { border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-top: 14px; }
+        .file-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .file-name { font-weight: bold; word-break: break-all; }
+        .meta { font-size: 12px; color: #777; margin-top: 4px; }
+        .meta .warn { color: #c0392b; }
+        .file select { padding: 5px; border-radius: 4px; border: 1px solid #ccc; }
+        .file-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        pre { background: #f6f6f6; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; margin: 10px 0 0; }
+    </style>
+</head>
+<body>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <a href="../index.html" style="border: 1px solid #2e86de; color: #2e86de; padding: 4px 10px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; background: #fff;">HOME</a>
+        <a href="tool.html" style="border: 1px solid #888; color: #555; padding: 4px 10px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; background: #fff;">🛠️ Tool Center</a>
+    </div>
+
+    <h1>🎞️ SMI → SRT 자막 변환기</h1>
+    <p class="sub">SAMI(.smi) 자막을 SubRip(.srt)으로 바꿉니다</p>
+
+    <div class="guide-text">
+        <strong>💡 안내:</strong> 파일은 서버로 올라가지 않고 이 브라우저 안에서만 변환됩니다.<br>
+        · 인코딩(UTF-8 / EUC-KR·CP949 / UTF-16) 자동 인식 → 결과는 UTF-8로 저장<br>
+        · 한/영 등 다국어 SMI는 언어(Class)를 골라 따로 저장하거나 합쳐서 저장할 수 있습니다<br>
+        · 여러 파일을 한 번에 넣을 수 있습니다
+    </div>
+
+    <div id="drop">
+        📂 <b>.smi 파일을 여기에 끌어다 놓거나 클릭해서 선택</b>
+        <input type="file" id="fileInput" accept=".smi,.sami,.txt" multiple style="display:none">
+    </div>
+
+    <div class="options">
+        <label>⏱️ 싱크 조절 <input type="number" id="offset" value="0" step="100"> ms</label>
+        <label><input type="checkbox" id="keepFont"> 글자색(&lt;font&gt;) 태그 유지</label>
+        <label><input type="checkbox" id="bom"> UTF-8 BOM 붙이기 (구형 플레이어용)</label>
+    </div>
+    <div style="font-size:12px;color:#888;margin:-12px 0 10px;">싱크 조절: 자막이 늦게 나오면 음수(예: -500), 빨리 나오면 양수</div>
+
+    <div id="list"></div>
+    <button class="btn-all" id="dlAll" style="display:none">⬇️ 모두 다운로드</button>
+
+<script>
+const $ = id => document.getElementById(id);
+const files = [];   // { name, text, encoding, classes, cls, el }
+
+// ── 파일 입력 ─────────────────────────────
+const drop = $('drop');
+drop.onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+['offset', 'keepFont'].forEach(id => $(id).addEventListener('input', renderAll));
+
+async function addFiles(list) {
+    for (const f of list) {
+        const buf = new Uint8Array(await f.arrayBuffer());
+        const { text, encoding } = decode(buf);
+        const classes = findClasses(text);
+        const item = { name: f.name, text, encoding, classes, cls: classes.length > 1 ? classes[0] : '*' };
+        files.push(item);
+        createCard(item);
+    }
+    $('dlAll').style.display = files.length > 1 ? 'block' : 'none';
+}
+
+// ── 인코딩 판별 ───────────────────────────
+function decode(buf) {
+    if (buf[0] === 0xFF && buf[1] === 0xFE) return { text: new TextDecoder('utf-16le').decode(buf.subarray(2)), encoding: 'UTF-16LE' };
+    if (buf[0] === 0xFE && buf[1] === 0xFF) return { text: new TextDecoder('utf-16be').decode(buf.subarray(2)), encoding: 'UTF-16BE' };
+    if (buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return { text: new TextDecoder('utf-8').decode(buf.subarray(3)), encoding: 'UTF-8 (BOM)' };
+    try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), encoding: 'UTF-8' }; }
+    catch { return { text: new TextDecoder('euc-kr').decode(buf), encoding: 'EUC-KR/CP949' }; }
+}
+
+// ── SMI 파싱 ──────────────────────────────
+function findClasses(text) {
+    const body = text.replace(/<style[\s\S]*?<\/style>/i, '');
+    const set = new Set();
+    for (const m of body.matchAll(/<p\b[^>]*?class\s*=\s*["']?([\w-]+)/gi)) set.add(m[1].toUpperCase());
+    return [...set];
+}
+
+// 반환: { [class]: [{start, text}] }  — class가 없는 P는 '' 로
+function parseSmi(text) {
+    const body = text.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+    const re = /<sync\b[^>]*?start\s*=\s*["']?(-?\d+)[^>]*>/gi;
+    const marks = [...body.matchAll(re)];
+    const syncs = [];
+    marks.forEach((m, i) => {
+        const end = i + 1 < marks.length ? marks[i + 1].index : body.length;
+        let chunk = body.slice(m.index + m[0].length, end).replace(/<\/?(body|sami|html)\b[^>]*>/gi, '');
+        const parts = chunk.split(/(?=<p\b)/i);
+        const segs = [];
+        for (const p of parts) {
+            const pm = p.match(/^<p\b([^>]*)>/i);
+            if (!pm) { if (p.trim()) segs.push({ cls: '', raw: p }); continue; }
+            const cm = pm[1].match(/class\s*=\s*["']?([\w-]+)/i);
+            segs.push({ cls: cm ? cm[1].toUpperCase() : '', raw: p.slice(pm[0].length) });
+        }
+        syncs.push({ start: +m[1], segs });
+    });
+    return syncs;
+}
+
+function cleanText(raw, keepFont) {
+    let s = raw.replace(/\r?\n/g, ' ')
+               .replace(/<br\s*\/?>/gi, '\n')
+               .replace(/<\/?p\b[^>]*>/gi, '');
+    if (keepFont) {
+        s = s.replace(/<(\/?)(font|b|i|u)\b([^>]*)>/gi, (all, sl, tag, attrs) => {
+            tag = tag.toLowerCase();
+            if (sl) return `\u0001/${tag}\u0002`;
+            if (tag !== 'font') return `\u0001${tag}\u0002`;
+            const c = attrs.match(/color\s*=\s*["']?(#?[\w]+)/i);
+            return c ? `\u0001font color="${c[1]}"\u0002` : '\u0001font\u0002';
+        });
+    }
+    s = s.replace(/<[^>]*>/g, '');
+    const ta = document.createElement('textarea');
+    ta.innerHTML = s;
+    s = ta.value.replace(/ /g, ' ').replace(/\u0001/g, '<').replace(/\u0002/g, '>');
+    return s.split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(l => l && !/^(<[^>]+>)+$/.test(l)).join('\n');
+}
+
+// 선택한 클래스('*' = 전부 합치기)로 큐 목록 만들기
+function buildCues(item, keepFont) {
+    const syncs = parseSmi(item.text);
+    const want = item.cls;
+    const points = []; // {start, text}
+    for (const sy of syncs) {
+        let segs = sy.segs;
+        if (want !== '*') {
+            const mine = segs.filter(s => s.cls === want);
+            // 클래스 없는 빈 싱크(&nbsp;)는 모든 언어의 종료로 취급
+            segs = mine.length ? mine : segs.filter(s => s.cls === '');
+            if (!segs.length) continue;
+        }
+        const txt = segs.map(s => cleanText(s.raw, keepFont)).filter(Boolean).join('\n');
+        const last = points[points.length - 1];
+        if (last && last.start === sy.start) { if (txt) last.text = last.text ? last.text + '\n' + txt : txt; }
+        else points.push({ start: sy.start, text: txt });
+    }
+    const cues = [];
+    points.forEach((p, i) => {
+        if (!p.text) return;
+        const next = points[i + 1];
+        let end = next ? next.start : p.start + 3000;
+        if (end - p.start > 10000 && (!next || next.text)) end = Math.min(end, p.start + 10000);
+        if (end <= p.start) end = p.start + 1000;
+        cues.push({ start: p.start, end, text: p.text });
+    });
+    return cues;
+}
+
+function ts(ms) {
+    ms = Math.max(0, Math.round(ms));
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, x = ms % 1000;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(x).padStart(3, '0')}`;
+}
+
+function toSrt(cues, offset) {
+    return cues
+        .map(c => ({ ...c, start: c.start + offset, end: c.end + offset }))
+        .filter(c => c.end > 0)
+        .map((c, i) => `${i + 1}\n${ts(c.start)} --> ${ts(c.end)}\n${c.text}\n`)
+        .join('\n');
+}
+
+function convert(item) {
+    const cues = buildCues(item, $('keepFont').checked);
+    return { cues, srt: toSrt(cues, parseInt($('offset').value, 10) || 0) };
+}
+
+// ── 화면 ──────────────────────────────────
+function createCard(item) {
+    const el = document.createElement('div');
+    el.className = 'file';
+    const opts = item.classes.length > 1
+        ? `<select>${item.classes.map(c => `<option value="${c}">${c}${langName(c)}</option>`).join('')}<option value="*">전부 합치기</option></select>`
+        : '';
+    el.innerHTML = `
+        <div class="file-head">
+            <div><div class="file-name"></div><div class="meta"></div></div>
+            <div class="file-actions">${opts}<button class="btn-dl">⬇️ SRT 저장</button><button class="btn-rm">✕</button></div>
+        </div>
+        <pre></pre>`;
+    el.querySelector('.file-name').textContent = item.name;
+    const sel = el.querySelector('select');
+    if (sel) sel.onchange = () => { item.cls = sel.value; render(item); };
+    el.querySelector('.btn-dl').onclick = () => download(item);
+    el.querySelector('.btn-rm').onclick = () => {
+        files.splice(files.indexOf(item), 1); el.remove();
+        $('dlAll').style.display = files.length > 1 ? 'block' : 'none';
+    };
+    item.el = el;
+    $('list').appendChild(el);
+    render(item);
+}
+
+function langName(c) {
+    const map = { KRCC: ' (한국어)', KOCC: ' (한국어)', ENCC: ' (영어)', EGCC: ' (영어)', ENUSCC: ' (영어)', JPCC: ' (일본어)', JACC: ' (일본어)', CNCC: ' (중국어)', ZHCC: ' (중국어)' };
+    return map[c] || '';
+}
+
+function render(item) {
+    const { cues, srt } = convert(item);
+    const meta = item.el.querySelector('.meta');
+    meta.innerHTML = '';
+    meta.append(`인코딩: ${item.encoding} · 자막 ${cues.length}개` + (cues.length ? ` · 길이 ${ts(cues[cues.length - 1].end).slice(0, 8)}` : ''));
+    if (!cues.length) {
+        const w = document.createElement('span'); w.className = 'warn';
+        w.textContent = ' · ⚠️ SYNC 태그를 찾지 못했습니다. SMI 파일이 맞는지 확인해 주세요.';
+        meta.append(w);
+    }
+    const preview = srt.split('\n\n').slice(0, 8).join('\n\n');
+    item.el.querySelector('pre').textContent = preview + (cues.length > 8 ? '\n\n…' : '');
+}
+function renderAll() { files.forEach(render); }
+
+function outName(item) {
+    const base = item.name.replace(/\.(smi|sami|txt)$/i, '');
+    const multi = item.classes.length > 1 && item.cls !== '*';
+    return base + (multi ? '.' + item.cls.replace(/CC$/, '').toLowerCase() : '') + '.srt';
+}
+
+function download(item) {
+    const { srt } = convert(item);
+    const blob = new Blob([($('bom').checked ? '﻿' : '') + srt.replace(/\n/g, '\r\n')], { type: 'application/x-subrip;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = outName(item);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('dlAll').onclick = async () => {
+    for (const f of files) { download(f); await new Promise(r => setTimeout(r, 300)); }
+};
+</script>
+</body>
+</html>
