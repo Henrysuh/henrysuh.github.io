@@ -28,6 +28,16 @@
         .meta .warn { color: #c0392b; }
         .file select { padding: 5px; border-radius: 4px; border: 1px solid #ccc; }
         .file-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .notes { margin-top: 48px; padding-top: 24px; border-top: 1px solid #ddd; font-size: 14px; line-height: 1.7; color: #444; }
+        .notes h2 { font-size: 18px; color: #2b2d42; }
+        .notes h3 { font-size: 15px; color: #2b2d42; margin: 24px 0 8px; }
+        .notes ul { padding-left: 20px; margin: 8px 0; }
+        .notes code { background: #f0f0f0; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+        .notes .tip { background: #faf6fc; border-left: 3px solid #8e44ad; padding: 8px 12px; border-radius: 4px; }
+        .notes table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+        .notes th, .notes td { border: 1px solid #ddd; padding: 7px 10px; text-align: left; }
+        .notes th { background: #f4f4f4; }
+        .notes td:first-child { font-weight: bold; white-space: nowrap; background: #fafafa; }
         pre { background: #f6f6f6; border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 12.5px; white-space: pre-wrap; margin: 10px 0 0; }
     </style>
 </head>
@@ -61,6 +71,32 @@
 
     <div id="list"></div>
     <button class="btn-all" id="dlAll" style="display:none">⬇️ 모두 다운로드</button>
+
+    <section class="notes">
+        <h2>📖 알아두면 좋은 것</h2>
+
+        <h3>1. UTF-8 BOM이란?</h3>
+        <p>파일 맨 앞에 붙는 보이지 않는 3바이트 표시(<code>EF BB BF</code>)로, "이 파일은 UTF-8"이라고 알려줍니다. SRT에는 인코딩 정보가 없어서, 플레이어가 이 표시를 보고 판단하기도 합니다.</p>
+        <ul>
+            <li><b>BOM 없이 (기본, 권장)</b> — Plex, Jellyfin, VLC, 팟플레이어, MPC-HC, 최신 스마트TV 등 대부분. UTF-8을 스스로 인식</li>
+            <li><b>BOM 붙이기</b> — 오래된 TV·셋톱박스·DivX 플레이어, 구형 윈도우 프로그램 등 BOM이 없으면 CP949로 읽어 <b>한글이 깨지는</b> 기기용.</li>
+            <li>주의: BOM을 인식하지 못하는 일부 프로그램은 자막으로 읽어 오류가 날 수 있습니다. 깨질 때만 켜 보세요.</li>
+        </ul>
+        <p class="tip">💡 Plex·Jellyfin에서는 인코딩보다 <b>파일 이름</b>이 중요합니다. 영상과 이름을 맞추고 언어 코드를 붙이세요: <code>영화.mkv</code> → <code>영화.ko.srt</code>, <code>영화.en.srt</code></p>
+
+        <h3>2. SMI vs SRT</h3>
+        <table>
+            <tr><th></th><th>SMI (SAMI)</th><th>SRT (SubRip)</th></tr>
+            <tr><td>출신</td><td>Microsoft, 1998</td><td>SubRip 프로그램, 2000년경</td></tr>
+            <tr><td>구조</td><td>HTML 유사 태그</td><td>번호 · 시간 · 텍스트뿐</td></tr>
+            <tr><td>다국어</td><td>한 파일에 여러 언어</td><td>언어별로 파일 분리</td></tr>
+            <tr><td>꾸미기</td><td>CSS로 글꼴·색·크기</td><td>굵게·기울임·색 정도</td></tr>
+            <tr><td>종료 시간</td><td>없음</td><td>시작·끝 명시</td></tr>
+            <tr><td>지원</td><td>주로 윈도우 플레이어 · 한국</td><td>사실상 모든 곳</td></tr>
+        </table>
+        <p>기능은 SMI가 더 많지만, <b>SRT는 단순한 만큼 어디서나 됩니다</b>. Plex·Jellyfin·YouTube·스마트폰·ffmpeg 모두 지원하고, MKV 자막 트랙으로도 넣을 수 있습니다(SMI는 불가). SMI는 2000년대 한국 자막 제작자들이 많이 써서 국내에 유독 많이 남아 있습니다.</p>
+        <p class="tip">💡 더 화려한 자막이 필요하면 <b>ASS/SSA</b>(위치·효과·노래방, 애니 자막) 또는 <b>WebVTT</b>(웹 표준)가 있습니다. 대사 자막만 볼 거라면 SRT가 가장 무난합니다.</p>
+    </section>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -244,7 +280,9 @@ function renderAll() { files.forEach(render); }
 function outName(item) {
     const base = item.name.replace(/\.(smi|sami|txt)$/i, '');
     const multi = item.classes.length > 1 && item.cls !== '*';
-    return base + (multi ? '.' + item.cls.replace(/CC$/, '').toLowerCase() : '') + '.srt';
+    // Plex·Jellyfin이 언어를 알아보도록 ISO 639-1 코드 사용 (KRCC → ko)
+    const iso = { KRCC: 'ko', KOCC: 'ko', ENCC: 'en', EGCC: 'en', ENUSCC: 'en', JPCC: 'ja', JACC: 'ja', CNCC: 'zh', ZHCC: 'zh' };
+    return base + (multi ? '.' + (iso[item.cls] || item.cls.replace(/CC$/, '').toLowerCase()) : '') + '.srt';
 }
 
 function download(item) {
