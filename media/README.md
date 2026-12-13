@@ -13,6 +13,7 @@ GitHub Pages(정적 웹 호스팅) 환경에서 **백엔드 서버 없이 100% �
 | **포맷 변환 & 리사이저** | `image_converter.html` | • **Canvas API**<br>• **heic2any** (v0.0.4)<br>• **JSZip** (v3.10.1) | `cdn.jsdelivr.net`<br>`cdnjs.cloudflare.com` | • JPG, PNG, WebP 상호 변환 및 용량 압축<br>• 아이폰 HEIC 사진 브라우저 변환<br>• 해상도 리사이징 & 일괄 ZIP 다운로드 |
 | **음악 자르기 & MP3 변환기** | `audio_tool.html` | • **Web Audio API** (`AudioContext`)<br>• **lamejs** (v1.2.1)<br>• **Canvas API** | `cdn.jsdelivr.net` | • FLAC, M4A, WAV, MP3 디코딩 및 파형 시각화<br>• 정밀 구간 컷팅 (Loop 재생 지원)<br>• 순수 JS 기반 최고 320kbps MP3 인코딩 |
 | **비디오 버퍼 컷 (러프 컷)** | `video_cutter.html` | • **HTML5 Video**<br>• **MediaRecorder API**<br>• **바닐라 JS** | 브라우저 내장 Web API | • 키프레임 여유 버퍼(±3초) 러프 컷팅<br>• **MP4 비디오 클립 기본 생성** (WebM 선택 가능)<br>• 로컬 FFmpeg 1줄 명령어 연계 |
+| **음원 태그 한글 깨짐 복구** | `audio_tag_fixer.html` | • **바닐라 JS** (`TextDecoder`, `Uint8Array`, `Blob`)<br>• 자체 무압축 ZIP 작성기 (ZIP64) | 브라우저 내장 Web API | • MP3·AAC·M4A·FLAC·OGG·Opus·WAV·AIFF 태그 파싱<br>• CP949·깨진 UTF-16 자동 감지 복구 (태그 + 파일 이름)<br>• 선택한 곡만 적용·재검증, ZIP 일괄 다운로드 |
 
 ---
 
@@ -81,6 +82,25 @@ GitHub Pages(정적 웹 호스팅) 환경에서 **백엔드 서버 없이 100% �
   1. 브라우저에서 동영상을 로드하고 시작/종료 시간에 키프레임 여유 버퍼(±3초)를 설정합니다.
   2. 비디오 엘리먼트의 재생 스트림을 `MediaRecorder`로 캡처하여 **MP4(`.mp4`) 클립**을 브라우저 로컬에서 즉시 녹화 및 생성합니다 (WebM도 선택 가능).
   3. 수 GB 이상의 대용량 파일이나 무손실 스트림 복사가 필요한 경우 바로 복사해 쓸 수 있는 **FFmpeg 1줄 명령어**와 오픈소스 **LosslessCut** 가이드를 제공합니다.
+
+---
+
+### 6. 음원 태그 한글 깨짐 복구 (`audio_tag_fixer.html`)
+- **화면 흐름**: ① 가져오기 → ② 확인·수정 (곡별 접기/펼치기, 체크박스 선택) → ③ 다운로드
+- **사용 기술**: `TextDecoder('euc-kr')`(브라우저에서는 CP949 전체 지원), 외부 라이브러리 없음
+- **대용량 처리**: 태그를 읽은 뒤 원본 버퍼는 바로 해제하고, 적용할 때 곡별로 다시 읽습니다. 결과는 `Blob`으로만 보관하며, ZIP은 곡 Blob을 복사 없이 이어 붙이는 무압축 형식(4GB 초과 시 ZIP64, UTF-8 파일 이름)이라 메모리를 거의 쓰지 않습니다.
+- **작동 원리**:
+  1. 형식별 태그를 바이트 단위로 읽습니다.
+     - **MP3 · AAC(ADTS)**: ID3v2.2~2.4 (비동기화·확장 헤더 포함) + 파일 끝 ID3v1
+     - **WAV**: RIFF `LIST/INFO` + `id3 ` 청크 · **AIFF**: `ID3 ` 청크 + NAME/AUTH/ANNO 텍스트 청크
+     - **FLAC**: Vorbis Comment 블록 · **OGG Vorbis · Opus**: 헤더 패킷의 Vorbis Comment
+     - **M4A**: `moov/udta/meta/ilst` iTunes 태그 (`©nam`, `©ART`, `----` 자유 형식 등)
+  2. 인코딩 0(Latin-1)으로 저장된 텍스트는 UTF-8 → CP949 순으로 해석하고, UTF-16 속에 이미 깨진 글자("¾Æ¹ö")로 저장된 값은 바이트로 되돌려 다시 해석합니다.
+  3. 사용자가 확인·수정하고 선택한 곡만 다시 씁니다. MP3·AAC·WAV·AIFF는 **ID3v2.3 + UTF-16(BOM)**, M4A·FLAC·OGG·Opus는 표준대로 **UTF-8**. 앨범 아트 등 나머지 태그와 오디오 데이터는 그대로 둡니다.
+     - OGG: 헤더 페이지 수가 바뀌면 뒤 페이지 번호와 CRC를 다시 계산
+     - M4A: 태그 크기 변화만큼 상위 상자 크기와 오디오 위치표(`stco`/`co64`)를 보정
+  4. `"Æ÷±âÇÏÁö ¸¶.mp3"`처럼 깨진 **파일 이름**도 같은 방식으로 복구해 새 이름으로 내려받습니다. 태그가 바뀌지 않은 곡은 원본 바이트를 그대로 둡니다.
+  5. 저장된 결과를 다시 파싱해 태그 값, 오디오 길이, (M4A) 오디오 위치가 맞는지 검증합니다.
 
 ---
 

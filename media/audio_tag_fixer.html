@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🏷️ 음원 태그 한글 깨짐 복구</title>
+  <meta name="description" content="CP949(EUC-KR)로 저장되어 깨져 보이는 MP3·FLAC 태그를 복구 | Fix broken Korean MP3/FLAC tags">
+  <link rel="canonical" href="https://git.henrysuh.com/media/audio_tag_fixer.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Henrysuh">
+  <meta property="og:title" content="음원 태그 한글 깨짐 복구">
+  <meta property="og:description" content="CP949(EUC-KR)로 저장되어 깨져 보이는 MP3·FLAC 태그를 복구 | Fix broken Korean MP3/FLAC tags">
+  <meta property="og:url" content="https://git.henrysuh.com/media/audio_tag_fixer.html">
+  <meta property="og:image" content="https://git.henrysuh.com/og-image.png">
+  <meta property="og:locale" content="ko_KR">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f1923;
+      --panel: #162130;
+      --card-bg: #1c2b3d;
+      --border: #22374e;
+      --accent: #4fc3a1;
+      --accent2: #f0a500;
+      --text: #e8edf2;
+      --muted: #889fb5;
+      --danger: #e74c3c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Noto Sans KR', sans-serif; min-height: 100vh; padding: 30px 20px; }
+    .container { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .nav-bar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .nav-link { color: var(--muted); text-decoration: none; font-size: 14px; transition: color 0.2s; }
+    .nav-link:hover { color: var(--accent); }
+    header { text-align: center; }
+    h1 { font-size: 28px; color: var(--accent); margin-bottom: 8px; }
+    .subtitle { color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+    /* 단계 표시 */
+    .steps { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .step { font-size: 13.5px; padding: 7px 16px; border-radius: 20px; border: 1px solid var(--border); color: var(--muted); background: var(--panel); cursor: default; user-select: none; }
+    .step.done { color: var(--accent); border-color: var(--accent); cursor: pointer; }
+    .step.done:hover { background: rgba(79,195,161,0.08); }
+    .step.active { color: #0f1923; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+    .step-sep { color: var(--border); font-size: 12px; }
+
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .hint { font-size: 13px; color: var(--muted); }
+    .hint b { color: var(--text); }
+
+    .dropzone { border: 2px dashed var(--border); background: #121c28; border-radius: 10px; padding: 32px 20px; text-align: center; cursor: pointer; transition: all 0.2s; }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: rgba(79,195,161,0.05); }
+    .dropzone-icon { font-size: 38px; margin-bottom: 8px; }
+    .dropzone-title { font-size: 16px; font-weight: 500; margin-bottom: 6px; }
+    .dropzone-desc { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font-size: 12.5px; padding: 5px 8px 5px 10px; border-radius: 6px; background: var(--card-bg); border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+    .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+    .chip.bad { border-color: rgba(231,76,60,0.5); color: #e28b7e; }
+    .chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 2px; }
+    .chip button:hover { color: var(--danger); }
+
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .row .grow { flex: 1; }
+    label.opt { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    select, .field-input { background: #0f1923; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-family: inherit; font-size: 12.5px; }
+    select:focus, .field-input:focus { outline: none; border-color: var(--accent); }
+    input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+
+    .btn { background: var(--accent); color: #0f1923; font-weight: 700; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s; white-space: nowrap; }
+    .btn:hover { opacity: 0.9; }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-secondary { background: #253950; color: var(--text); }
+    .btn-secondary:hover { background: #2f4866; }
+    .btn-sm { padding: 6px 12px; font-size: 12.5px; }
+
+    /* 확인·수정 상단 바: 스크롤해도 따라옴 */
+    .sticky-bar { position: sticky; top: 0; z-index: 20; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.35); }
+    .sel-all { font-size: 13.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+
+    /* 곡 목록 */
+    .song-list { display: flex; flex-direction: column; gap: 6px; }
+    .song { background: var(--card-bg); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+    .song.unchecked { opacity: 0.6; }
+    .song-head { display: flex; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
+    .song-head:hover { background: #20324a; }
+    .art { width: 34px; height: 34px; border-radius: 5px; object-fit: cover; background: #0f1923; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .song-info { flex: 1; min-width: 0; }
+    .song-name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .song-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+    .song-sub .fixed { color: var(--accent); }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: #111a24; white-space: nowrap; }
+    .badge.warn { color: var(--accent2); border-color: rgba(240,165,0,0.5); }
+    .badge.ok { color: var(--accent); }
+    .badge.err { color: var(--danger); border-color: rgba(231,76,60,0.5); }
+    .chev { color: var(--muted); font-size: 12px; transition: transform 0.15s; width: 14px; text-align: center; }
+    .song.open .chev { transform: rotate(180deg); }
+    .song-body { border-top: 1px solid var(--border); }
+    .song-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 12px; font-size: 12px; color: var(--muted); background: #18263a; }
+    .song-tools .grow { flex: 1; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11.5px; padding: 6px 12px; }
+    td { padding: 5px 12px; border-top: 1px solid #1f3147; vertical-align: middle; }
+    td.label { color: var(--muted); white-space: nowrap; width: 110px; }
+    td.label small { display: block; font-size: 10px; opacity: 0.7; }
+    td.orig { color: #b8c6d4; word-break: break-all; width: 38%; font-family: 'Segoe UI', sans-serif; }
+    tr.changed td.orig { color: #e28b7e; text-decoration: line-through; text-decoration-color: rgba(226,139,126,0.5); }
+    .field-input { width: 100%; }
+    tr.changed .field-input { border-color: rgba(79,195,161,0.6); }
+    .empty-row td { color: var(--muted); font-size: 12.5px; text-align: center; padding: 12px; }
+    .warns { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+
+    /* 다운로드 목록 */
+    .result { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 9px; }
+    .result .ok { color: var(--accent); }
+    .result .bad { color: var(--danger); }
+
+    details.about { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; }
+    details.about summary { cursor: pointer; font-size: 13.5px; color: var(--accent2); font-weight: 500; }
+    .note { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin-top: 10px; }
+    .note b { color: var(--text); }
+    .hidden { display: none !important; }
+    .footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="nav-bar">
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <a href="../index.html" style="border: 1px solid var(--accent); color: var(--accent); padding: 4px 10px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold; background: rgba(79,195,161,0.08);">HOME</a>
+      </div>
+      <a href="index.html" class="nav-link">🎬 Media Center</a>
+    </div>
+
+    <header>
+      <h1>🏷️ 음원 태그 한글 깨짐 복구</h1>
+      <div class="subtitle"><b>"¾Æ¹ö"</b>처럼 깨져 보이는 제목·아티스트·앨범과 파일 이름을 원래 한글로 되돌립니다. 파일은 서버로 전송되지 않습니다.</div>
+    </header>
+
+    <div class="steps">
+      <div class="step active" data-step="1">① 가져오기</div><span class="step-sep">›</span>
+      <div class="step" data-step="2">② 확인·수정</div><span class="step-sep">›</span>
+      <div class="step" data-step="3">③ 다운로드</div>
+    </div>
+
+    <!-- ① 가져오기 -->
+    <section id="step1" class="panel">
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-icon">🎧</div>
+        <div class="dropzone-title">음원 파일을 끌어다 놓거나 클릭해서 가져오세요</div>
+        <div class="dropzone-desc">지원 형식: <b>MP3 · AAC · M4A · FLAC · OGG · Opus · WAV · AIFF</b><br>여러 곡을 한 번에 가져올 수 있습니다</div>
+        <input type="file" id="fileInput" accept=".mp3,.aac,.m4a,.m4b,.mp4,.flac,.ogg,.oga,.opus,.wav,.aif,.aiff,.aifc,audio/*" multiple hidden />
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <span class="hint grow" id="hint1">곡을 가져온 뒤 다음 단계에서 깨진 태그를 확인합니다.</span>
+        <button class="btn btn-secondary btn-sm hidden" id="btnClear">목록 비우기</button>
+        <button class="btn" id="btnNext1" disabled>다음: 확인·수정 →</button>
+      </div>
+    </section>
+
+    <!-- ② 확인·수정 -->
+    <section id="step2" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="sticky-bar">
+        <div class="row">
+          <label class="sel-all"><input type="checkbox" id="chkAll" /> 전체 선택</label>
+          <span class="hint grow" id="summary2"></span>
+          <button class="btn btn-secondary btn-sm" id="btnBack2">← 곡 추가</button>
+          <button class="btn" id="btnApply">선택한 곡 적용 →</button>
+        </div>
+        <div class="row">
+          <label class="opt">원본 인코딩
+            <select id="globalEnc">
+              <option value="auto">자동 감지 (권장)</option>
+              <option value="euc-kr">한국어 CP949 / EUC-KR</option>
+              <option value="utf-8">UTF-8</option>
+              <option value="shift_jis">일본어 Shift_JIS</option>
+              <option value="gbk">중국어 간체 GBK</option>
+              <option value="big5">중국어 번체 Big5</option>
+              <option value="latin1">변환 안 함 (원본 그대로)</option>
+            </select>
+          </label>
+          <label class="opt"><input type="checkbox" id="optStripV1" checked /> MP3·AAC의 옛 ID3v1 태그 제거</label>
+          <span class="hint grow" style="text-align:right; font-size:12px;">곡을 클릭하면 태그를 보고 고칠 수 있습니다</span>
+        </div>
+      </div>
+      <div class="song-list" id="songList"></div>
+    </section>
+
+    <!-- ③ 다운로드 -->
+    <section id="step3" class="panel hidden">
+      <div class="row">
+        <span class="hint grow" id="summary3"></span>
+        <button class="btn btn-secondary btn-sm" id="btnBack3">← 확인·수정으로</button>
+        <button class="btn" id="btnZip">📦 ZIP으로 전체 다운로드</button>
+      </div>
+      <div class="song-list" id="resultList"></div>
+      <div class="row">
+        <span class="hint grow">깨진 파일 이름은 복구된 이름으로 받습니다. 원본을 지우기 전에 몇 곡을 재생해 확인해 보세요.</span>
+        <button class="btn btn-secondary btn-sm" id="btnRestart">새로 시작</button>
+      </div>
+    </section>
+
+    <details class="about">
+      <summary>ℹ️ 동작 방식</summary>
+      <div class="note">
+        • 옛날 음원 태그는 인코딩 표시 없이 <b>CP949 바이트</b>로 저장된 경우가 많아, Windows·폰·차량 오디오가 이를 Latin-1로 읽어 <b>"¾Æ¹ö"</b>처럼 보입니다.<br>
+        • 원본 바이트를 CP949(또는 선택한 인코딩)로 다시 해석하고, 이미 깨진 글자로 한 번 더 저장된 태그("¾Æ¹ö"가 그대로 저장된 경우)도 되돌립니다. "Café" 같은 진짜 라틴 문자는 건드리지 않습니다.<br>
+        • <b>MP3 · AAC · WAV · AIFF</b>는 <b>ID3v2.3 + UTF-16</b> 태그로 저장합니다. Windows 탐색기, iTunes, 대부분의 차량·휴대용 플레이어가 읽는 가장 호환성 높은 조합입니다. WAV의 INFO 태그는 UTF-8로 함께 고칩니다.<br>
+        • <b>M4A · FLAC · OGG · Opus</b>는 형식 표준대로 <b>UTF-8</b>로 저장합니다. M4A는 태그 길이가 바뀐 만큼 오디오 위치표도 함께 보정합니다.<br>
+        • 앨범 아트, 가사 등 다른 태그와 오디오 데이터는 그대로 유지되며, 저장한 파일을 다시 읽어 값이 맞는지 확인합니다.
+      </div>
+    </details>
+
+    <div class="footer">© 2026 Henrysuh · 100% Client-side · 파일은 브라우저 밖으로 나가지 않습니다</div>
+  </div>
+
+<script>
+'use strict';
+
+/* ---------------- 상수 ---------------- */
+const LABELS = {
+  TIT2: '제목', TPE1: '아티스트', TALB: '앨범', TPE2: '앨범 아티스트', TRCK: '트랙', TPOS: '디스크',
+  TYER: '연도', TDRC: '연도', TCON: '장르', TCOM: '작곡가', TEXT: '작사가', TPE3: '지휘자', TPE4: '리믹서',
+  TIT1: '그룹', TIT3: '부제', TPUB: '발행사', TCOP: '저작권', TENC: '인코딩 툴', TSSE: '인코더 설정',
+  TBPM: 'BPM', TLAN: '언어', TKEY: '키', TMED: '미디어', TOAL: '원 앨범', TOPE: '원 아티스트',
+  TSOA: '앨범 정렬', TSOP: '아티스트 정렬', TSOT: '제목 정렬', TSO2: '앨범 아티스트 정렬',
+  COMM: '코멘트', USLT: '가사', TXXX: '사용자 정의',
+  // FLAC (Vorbis Comment)
+  TITLE: '제목', ARTIST: '아티스트', ALBUM: '앨범', ALBUMARTIST: '앨범 아티스트', 'ALBUM ARTIST': '앨범 아티스트',
+  TRACKNUMBER: '트랙', DISCNUMBER: '디스크', DATE: '연도', YEAR: '연도', GENRE: '장르', COMPOSER: '작곡가',
+  LYRICIST: '작사가', COMMENT: '코멘트', DESCRIPTION: '코멘트', LYRICS: '가사', UNSYNCEDLYRICS: '가사',
+  // M4A (iTunes)
+  '\u00A9nam': '제목', '\u00A9ART': '아티스트', '\u00A9alb': '앨범', aART: '앨범 아티스트', '\u00A9day': '연도',
+  '\u00A9gen': '장르', '\u00A9wrt': '작곡가', '\u00A9cmt': '코멘트', '\u00A9lyr': '가사', '\u00A9grp': '그룹',
+  '\u00A9too': '인코딩 툴', desc: '설명', '\u00A9des': '설명', soal: '앨범 정렬', soar: '아티스트 정렬', sonm: '제목 정렬'
+};
+const ORDER = ['TIT2','TITLE','\u00A9nam','TPE1','ARTIST','\u00A9ART','TALB','ALBUM','\u00A9alb','TPE2','ALBUMARTIST','ALBUM ARTIST','aART',
+  'TRCK','TRACKNUMBER','TPOS','DISCNUMBER','TYER','DATE','YEAR','\u00A9day','TCON','GENRE','\u00A9gen','TCOM','COMPOSER','\u00A9wrt',
+  'TEXT','LYRICIST','COMM','COMMENT','DESCRIPTION','\u00A9cmt','USLT','LYRICS','\u00A9lyr'];
+const TITLE_IDS = ['TIT2', 'TITLE', '\u00A9nam'], ARTIST_IDS = ['TPE1', 'ARTIST', '\u00A9ART'];
+
+const V22_MAP = {
+  TT1:'TIT1', TT2:'TIT2', TT3:'TIT3', TP1:'TPE1', TP2:'TPE2', TP3:'TPE3', TP4:'TPE4', TCM:'TCOM',
+  TXT:'TEXT', TAL:'TALB', TRK:'TRCK', TPA:'TPOS', TYE:'TYER', TCO:'TCON', TEN:'TENC', TCR:'TCOP',
+  TPB:'TPUB', TBP:'TBPM', TLA:'TLAN', TSS:'TSSE', TKE:'TKEY', TMT:'TMED', TOT:'TOAL', TOA:'TOPE',
+  TXX:'TXXX', COM:'COMM', ULT:'USLT', PIC:'APIC'
+};
+
+const V1_GENRES = ['Blues','Classic Rock','Country','Dance','Disco','Funk','Grunge','Hip-Hop','Jazz','Metal',
+  'New Age','Oldies','Other','Pop','R&B','Rap','Reggae','Rock','Techno','Industrial','Alternative','Ska',
+  'Death Metal','Pranks','Soundtrack','Euro-Techno','Ambient','Trip-Hop','Vocal','Jazz+Funk','Fusion',
+  'Trance','Classical','Instrumental','Acid','House','Game','Sound Clip','Gospel','Noise','AlternRock',
+  'Bass','Soul','Punk','Space','Meditative','Instrumental Pop','Instrumental Rock','Ethnic','Gothic',
+  'Darkwave','Techno-Industrial','Electronic','Pop-Folk','Eurodance','Dream','Southern Rock','Comedy',
+  'Cult','Gangsta','Top 40','Christian Rap','Pop/Funk','Jungle','Native American','Cabaret','New Wave',
+  'Psychadelic','Rave','Showtunes','Trailer','Lo-Fi','Tribal','Acid Punk','Acid Jazz','Polka','Retro',
+  'Musical','Rock & Roll','Hard Rock'];
+
+/* windows-1252 0x80~0x9F 구간 (TextDecoder가 Latin-1 대신 쓰는 표) */
+const CP1252_HI = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F' +
+                  '\u0090‘’“”•–—˜™š›œ\u009DžŸ';
+const CP1252_REV = {};
+for (let i = 0; i < 32; i++) CP1252_REV[CP1252_HI.charCodeAt(i)] = 0x80 + i;
+
+const decoders = {};
+function dec(label, fatal = false) {
+  const key = label + (fatal ? '!' : '');
+  if (!decoders[key]) decoders[key] = new TextDecoder(label, { fatal });
+  return decoders[key];
+}
+const te = new TextEncoder();
+
+/* ---------------- 바이트 유틸 ---------------- */
+const u32 = (b, o) => ((b[o] << 24) >>> 0) + (b[o+1] << 16) + (b[o+2] << 8) + b[o+3];
+const u24 = (b, o) => (b[o] << 16) + (b[o+1] << 8) + b[o+2];
+const le32 = (b, o) => (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24)) >>> 0;
+const be32b = n => new Uint8Array([(n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]);
+const le32b = n => new Uint8Array([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]);
+const syncsafe = (b, o) => (b[o] << 21) | (b[o+1] << 14) | (b[o+2] << 7) | b[o+3];
+const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
+
+function undoUnsync(b) {
+  const out = new Uint8Array(b.length);
+  let j = 0;
+  for (let i = 0; i < b.length; i++) {
+    out[j++] = b[i];
+    if (b[i] === 0xFF && b[i+1] === 0x00) i++;
+  }
+  return out.subarray(0, j);
+}
+
+function concat(parts) {
+  const len = parts.reduce((s, p) => s + p.length, 0);
+  const out = new Uint8Array(len);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+const trimNul = s => s.replace(/\0+$/, '');
+function stripTrailingZero(b) { let e = b.length; while (e > 0 && b[e-1] === 0) e--; return b.subarray(0, e); }
+function id3Size(b) { return ascii(b, 0, 3) === 'ID3' && b.length >= 10 ? 10 + syncsafe(b, 6) + ((b[5] & 0x10) ? 10 : 0) : 0; }
+
+/* 인코딩 바이트(0~3)에 따라 문자열 하나를 잘라 낸다: { value, next } */
+function readStr(b, o, enc) {
+  if (enc === 1 || enc === 2) {
+    let e = o;
+    while (e + 1 < b.length && !(b[e] === 0 && b[e+1] === 0)) e += 2;
+    return { value: b.subarray(o, Math.min(e, b.length)), next: Math.min(e + 2, b.length) };
+  }
+  let e = o;
+  while (e < b.length && b[e] !== 0) e++;
+  return { value: b.subarray(o, e), next: Math.min(e + 1, b.length) };
+}
+
+/* 문자열 조각 → 소스: 단일 바이트(enc 0/3)면 바이트 그대로, UTF-16이면 문자열 */
+function makeSrc(bytes, enc) {
+  if (enc === 1) {
+    let le = true, s = bytes;
+    if (s[0] === 0xFE && s[1] === 0xFF) { le = false; s = s.subarray(2); }
+    else if (s[0] === 0xFF && s[1] === 0xFE) { s = s.subarray(2); }
+    return { str: trimNul(dec(le ? 'utf-16le' : 'utf-16be').decode(s)) };
+  }
+  if (enc === 2) return { str: trimNul(dec('utf-16be').decode(bytes)) };
+  if (enc === 3) {
+    try { return { str: trimNul(dec('utf-8', true).decode(bytes)) }; }
+    catch { return { bytes: stripTrailingZero(bytes) }; } // UTF-8이라 해놓고 실제론 CP949
+  }
+  return { bytes: stripTrailingZero(bytes) };
+}
+
+/* 여러 값(\0 구분, v2.4) → 하나로 */
+function readMulti(b, o, enc) {
+  const parts = [];
+  while (o < b.length) {
+    const r = readStr(b, o, enc);
+    parts.push(r.value);
+    if (r.next <= o) break;
+    o = r.next;
+  }
+  const nonEmpty = parts.filter(p => p.length && !(p.length === 2 && ((p[0] === 0xFF && p[1] === 0xFE) || (p[0] === 0xFE && p[1] === 0xFF))));
+  if (nonEmpty.length <= 1) return makeSrc(nonEmpty[0] || new Uint8Array(0), enc);
+  const srcs = nonEmpty.map(p => makeSrc(p, enc));
+  if (srcs.every(s => s.bytes)) return { bytes: concat(srcs.flatMap((s, i) => i ? [new Uint8Array([0x2F]), s.bytes] : [s.bytes])) };
+  return { str: srcs.map(s => s.str ?? dec('windows-1252').decode(s.bytes)).join('/') };
+}
+
+/* ---------------- 깨짐 판정 / 복구 ---------------- */
+const isAscii = b => b.every(x => x < 0x80);
+const hasCJK = s => /[ᄀ-ᇿ぀-ヿ㄰-㆏㐀-鿿가-힯豈-﫿＀-￯]/.test(s);
+
+/* 화면에 보이는 '현재' 모습 (MP3는 플레이어처럼 Latin-1/CP1252로, FLAC은 UTF-8로 읽음) */
+function displayOf(src) {
+  return src.str !== undefined ? src.str : dec(src.view || 'windows-1252').decode(src.bytes);
+}
+
+/* 이미 깨진 글자로 저장된 문자열 → 원래 바이트 (불가능하면 null) */
+function mojibakeBytes(s) {
+  if (!s || !/[\u0080-ÿŒœŠšŸŽžƒˆ˜–-›€™]/.test(s)) return null;
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x100) out[i] = c;
+    else if (CP1252_REV[c] !== undefined) out[i] = CP1252_REV[c];
+    else return null;
+  }
+  return out;
+}
+
+function decodeAs(bytes, enc) {
+  if (enc === 'latin1') return dec('windows-1252').decode(bytes);
+  try { return dec(enc, true).decode(bytes); } catch { return null; }
+}
+
+function autoDecode(bytes) {
+  if (isAscii(bytes)) return dec('windows-1252').decode(bytes);
+  return decodeAs(bytes, 'utf-8') ?? decodeAs(bytes, 'euc-kr') ?? dec('euc-kr').decode(bytes);
+}
+
+function fixSrc(src, enc) {
+  if (enc === 'latin1') return displayOf(src);
+  if (src.bytes) {
+    if (isAscii(src.bytes)) return dec('windows-1252').decode(src.bytes);
+    if (enc === 'auto') return autoDecode(src.bytes);
+    return decodeAs(src.bytes, enc) ?? dec(enc).decode(src.bytes);
+  }
+  const mb = mojibakeBytes(src.str);
+  if (!mb) return src.str;
+  const out = enc === 'auto' ? (decodeAs(mb, 'utf-8') ?? decodeAs(mb, 'euc-kr')) : decodeAs(mb, enc);
+  if (out === null || out.includes('�')) return src.str;
+  if (enc === 'auto' && !hasCJK(out)) return src.str; // 진짜 라틴 문자(é 등)는 건드리지 않음
+  return out;
+}
+
+/* ---------------- 형식 판별 ---------------- */
+const FORMAT_LABEL = { mp3: 'MP3', aac: 'AAC', m4a: 'M4A', flac: 'FLAC', ogg: 'OGG', wav: 'WAV', aiff: 'AIFF' };
+const FORMAT_MIME = { mp3: 'audio/mpeg', aac: 'audio/aac', m4a: 'audio/mp4', flac: 'audio/flac', ogg: 'audio/ogg', wav: 'audio/wav', aiff: 'audio/aiff' };
+
+function detectFormat(b, name) {
+  const ext = (name.match(/\.(\w+)$/)?.[1] || '').toLowerCase();
+  if (b.length < 12) return null;
+  if (ascii(b, 0, 4) === 'OggS') return 'ogg';
+  if (ascii(b, 4, 4) === 'ftyp') return 'm4a';
+  if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WAVE') return 'wav';
+  if (ascii(b, 0, 4) === 'FORM' && /^AIF[FC]$/.test(ascii(b, 8, 4))) return 'aiff';
+  const o = id3Size(b);
+  if (o + 4 <= b.length && ascii(b, o, 4) === 'fLaC') return 'flac';
+  if (ext === 'aac' || (b[o] === 0xFF && (b[o+1] & 0xF6) === 0xF0)) return 'aac';   // ADTS
+  if (ext === 'mp3' || o > 0 || (b[o] === 0xFF && (b[o+1] & 0xE0) === 0xE0)) return 'mp3';
+  return null;
+}
+
+const PARSERS = { mp3: parseMp3, aac: parseMp3, flac: parseFlac, ogg: parseOgg, wav: parseWav, aiff: parseAiff, m4a: parseM4a };
+const WRITERS = { mp3: buildMp3, aac: buildMp3, flac: buildFlac, ogg: buildOgg, wav: buildWav, aiff: buildAiff, m4a: buildM4a };
+function parseFile(buf, format) { return PARSERS[format](buf); }
+
+/* 인코딩 표시가 없는 바이트(WAV INFO, AIFF 텍스트 등): UTF-8로 읽히면 문자열, 아니면 바이트 */
+function looseSrc(bytes, view) {
+  if (!isAscii(bytes)) { try { return { str: dec('utf-8', true).decode(bytes) }; } catch { /* CP949 등 */ } }
+  return view ? { bytes, view } : { bytes };
+}
+/* UTF-8이어야 하는 형식(FLAC·OGG·M4A): 깨진 바이트는 플레이어처럼 '�'로 보여 줌 */
+function utf8Src(bytes) {
+  try { return { str: dec('utf-8', true).decode(bytes) }; } catch { return { bytes, view: 'utf-8' }; }
+}
+
+/* ---------------- ID3 (MP3 · AAC · WAV · AIFF 공용) ---------------- */
+function parseId3Into(b, res) {
+  const major = b[3], flags = b[5];
+  const size = syncsafe(b, 6);
+  res.version = '2.' + major;
+  if (major < 2 || major > 4) { res.warnings.push(`알 수 없는 ID3v2.${major} — 태그를 건너뜁니다`); return; }
+  let tag = b.subarray(10, Math.min(10 + size, b.length));
+  const tagUnsync = !!(flags & 0x80);
+  if (tagUnsync && major < 4) tag = undoUnsync(tag);
+  let o = 0;
+  if (major === 3 && (flags & 0x40)) o = 4 + u32(tag, 0);
+  if (major === 4 && (flags & 0x40)) o = syncsafe(tag, 0);
+  parseFrames(tag, o, major, tagUnsync && major === 4, res);
+  for (const f of res.frames) if (f.id === 'APIC' && !res.art) res.art = apicToBlob(f.data);
+}
+
+function parseMp3(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: null, frames: [], fallback: [], warnings: [], audioStart: 0, audioEnd: b.length, v1: null, art: null };
+
+  if (b.length >= 128 && ascii(b, b.length - 128, 3) === 'TAG') {
+    const o = b.length - 128;
+    const cut = (s, e) => { let x = b.subarray(o + s, o + e); let z = x.indexOf(0); if (z >= 0) x = x.subarray(0, z); let t = x.length; while (t > 0 && x[t-1] === 0x20) t--; return x.subarray(0, t); };
+    const hasTrack = b[o + 125] === 0 && b[o + 126] !== 0;
+    const note = 'ID3v1에서 가져옴';
+    res.v1 = true;
+    res.fallback.push({ id: 'TIT2', src: { bytes: cut(3, 33) }, note }, { id: 'TPE1', src: { bytes: cut(33, 63) }, note },
+      { id: 'TALB', src: { bytes: cut(63, 93) }, note }, { id: 'TYER', src: { bytes: cut(93, 97) }, note },
+      { id: 'COMM', src: { bytes: cut(97, hasTrack ? 125 : 127) }, note });
+    if (hasTrack) res.fallback.push({ id: 'TRCK', src: { str: String(b[o + 126]) }, note });
+    if (b[o + 127] < V1_GENRES.length) res.fallback.push({ id: 'TCON', src: { str: V1_GENRES[b[o + 127]] }, note });
+    res.audioEnd = b.length - 128;
+  }
+  if (b.length >= 10 && ascii(b, 0, 3) === 'ID3') {
+    parseId3Into(b, res);
+    res.audioStart = Math.min(id3Size(b), b.length);
+  }
+  res.audioLen = res.audioEnd - res.audioStart;
+  res.tagInfo = [res.version ? 'ID3v' + res.version : null, res.v1 ? 'ID3v1' : null].filter(Boolean).join(' + ') || '태그 없음';
+  return res;
+}
+
+function parseFrames(tag, o, major, v4Unsync, res) {
+  const hdr = major === 2 ? 6 : 10;
+  while (o + hdr <= tag.length) {
+    if (tag[o] === 0) break; // padding
+    let id, size, fl = 0;
+    if (major === 2) { id = ascii(tag, o, 3); size = u24(tag, o + 3); }
+    else {
+      id = ascii(tag, o, 4);
+      size = major === 4 ? syncsafe(tag, o + 4) : u32(tag, o + 4);
+      fl = (tag[o + 8] << 8) | tag[o + 9];
+      // 일부 v2.4 태거는 syncsafe가 아닌 크기를 씀: 다음 프레임 위치로 판별
+      if (major === 4 && size >= 0x80) {
+        const alt = u32(tag, o + 4);
+        const okNext = p => p === tag.length || (p + 4 <= tag.length && (tag[p] === 0 || /^[A-Z0-9]{4}$/.test(ascii(tag, p, 4))));
+        if (!okNext(o + 10 + size) && okNext(o + 10 + alt)) size = alt;
+      }
+    }
+    if (!/^[A-Z0-9]{3,4}$/.test(id)) { res.warnings.push('손상된 프레임에서 읽기를 멈췄습니다'); break; }
+    let data = tag.subarray(o + hdr, Math.min(o + hdr + size, tag.length));
+    o += hdr + size;
+
+    if (major === 3) {
+      if (fl & 0x00C0) { res.warnings.push(`${id}: 압축/암호화된 프레임은 그대로 보존`); res.frames.push({ id, raw: true, keepFlags: fl, data }); continue; }
+      if (fl & 0x0020) data = data.subarray(1);
+    } else if (major === 4) {
+      if (fl & 0x000C) { res.warnings.push(`${id}: 압축/암호화된 v2.4 프레임 제외`); continue; }
+      if (fl & 0x0040) data = data.subarray(1);
+      if (fl & 0x0001) data = data.subarray(4);
+      if ((fl & 0x0002) || v4Unsync) data = undoUnsync(data);
+    } else {
+      const mapped = V22_MAP[id];
+      if (!mapped) { res.warnings.push(`${id}: v2.2 전용 프레임 제외`); continue; }
+      if (mapped === 'APIC') data = picToApic(data);
+      id = mapped;
+    }
+    if (major === 4 && id === 'TDRC') id = 'TYER';
+    if (major === 4 && id === 'TDOR') id = 'TORY';
+    res.frames.push(toFrame(id, data, major));
+  }
+}
+
+function toFrame(id, data, major) {
+  if (!data.length) return { id, raw: true, data };
+  const enc = data[0];
+  if (enc > 3) return { id, raw: true, data };
+  if (id === 'TXXX') {
+    const d = readStr(data, 1, enc);
+    return { id, kind: 'txxx', desc: makeSrc(d.value, enc), text: readMulti(data, d.next, enc) };
+  }
+  if (id === 'COMM' || id === 'USLT') {
+    const lang = ascii(data, 1, 3).replace(/[^\x20-\x7e]/g, '') || 'kor';
+    const d = readStr(data, 4, enc);
+    const text = id === 'USLT' ? makeSrc(readStr(data, d.next, enc).value, enc) : readMulti(data, d.next, enc);
+    return { id, kind: 'comm', lang, desc: makeSrc(d.value, enc), text };
+  }
+  if (id[0] === 'T') {
+    let text = readMulti(data, 1, enc);
+    if (id === 'TYER' && major === 4) text = text.str !== undefined ? { str: text.str.slice(0, 4) } : { bytes: text.bytes.subarray(0, 4) };
+    return { id, kind: 'text', text };
+  }
+  return { id, raw: true, data };
+}
+
+function picToApic(d) {
+  const fmt = ascii(d, 1, 3).toUpperCase();
+  return concat([new Uint8Array([d[0]]), te.encode((fmt === 'PNG' ? 'image/png' : 'image/jpeg') + '\0'), d.subarray(4)]);
+}
+
+function apicToBlob(d) {
+  try {
+    const enc = d[0];
+    let o = 1; while (o < d.length && d[o] !== 0) o++;
+    const mime = ascii(d, 1, o - 1) || 'image/jpeg';
+    o += 2; // NUL + picture type
+    o = readStr(d, o, enc).next;
+    return URL.createObjectURL(new Blob([d.subarray(o)], { type: mime.includes('/') ? mime : 'image/' + mime.toLowerCase() }));
+  } catch { return null; }
+}
+
+/* ---------------- Vorbis Comment (FLAC · OGG · Opus 공용) ---------------- */
+function parseVC(d, p, res) {
+  const vlen = le32(d, p); p += 4;
+  res.vendor = d.subarray(p, p + vlen); p += vlen;
+  const count = le32(d, p); p += 4;
+  for (let i = 0; i < count && p + 4 <= d.length; i++) {
+    const len = le32(d, p); p += 4;
+    const entry = d.subarray(p, p + len); p += len;
+    const eq = entry.indexOf(0x3D);
+    const key = eq > 0 ? ascii(entry, 0, eq) : '';
+    if (eq < 1 || /^(METADATA_BLOCK_PICTURE|COVERART)$/i.test(key)) {
+      if (/^METADATA_BLOCK_PICTURE$/i.test(key) && !res.art) {
+        try { res.art = flacPicToBlob(Uint8Array.from(atob(dec('windows-1252').decode(entry.subarray(eq + 1))), c => c.charCodeAt(0))); } catch { /* 미리보기 생략 */ }
+      }
+      res.frames.push({ raw: true, data: entry });
+      continue;
+    }
+    res.frames.push({ id: key.toUpperCase(), key, kind: 'vc', text: utf8Src(entry.subarray(eq + 1)) });
+  }
+  return p;
+}
+
+function buildVC(item) {
+  const p = item.parsed, entries = [];
+  for (const f of p.frames) {
+    if (f.raw) { entries.push(f.data); continue; }
+    const v = item.values.get(f)?.text ?? '';
+    if (v) entries.push(te.encode(f.key + '=' + v));
+  }
+  return concat([le32b(p.vendor.length), p.vendor, le32b(entries.length), ...entries.flatMap(e => [le32b(e.length), e])]);
+}
+
+function flacPicToBlob(d) {
+  let p = 4;
+  const ml = u32(d, p); p += 4; const mime = ascii(d, p, ml); p += ml;
+  const dl = u32(d, p); p += 4 + dl + 16;
+  const len = u32(d, p); p += 4;
+  return URL.createObjectURL(new Blob([d.subarray(p, p + len)], { type: mime || 'image/jpeg' }));
+}
+
+/* ---------------- FLAC ---------------- */
+function parseFlac(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: 'FLAC', tagInfo: 'Vorbis Comment', frames: [], blocks: [], warnings: [], art: null, prefix: new Uint8Array(0), vendor: new Uint8Array(0) };
+  let o = id3Size(b);
+  if (o) { res.prefix = b.subarray(0, o); res.warnings.push('FLAC 앞에 붙은 ID3 태그는 그대로 둡니다'); }
+  if (ascii(b, o, 4) !== 'fLaC') throw new Error('FLAC 헤더가 없습니다');
+  o += 4;
+  let last = false;
+  while (!last && o + 4 <= b.length) {
+    last = !!(b[o] & 0x80);
+    const type = b[o] & 0x7F, len = u24(b, o + 1);
+    res.blocks.push({ type, data: b.subarray(o + 4, o + 4 + len) });
+    o += 4 + len;
+  }
+  res.audioStart = o;
+  res.audioLen = b.length - o;
+  const vc = res.blocks.find(x => x.type === 4);
+  if (vc) parseVC(vc.data, 0, res);
+  const pic = res.blocks.find(x => x.type === 6);
+  if (pic && !res.art) { try { res.art = flacPicToBlob(pic.data); } catch { /* 미리보기 생략 */ } }
+  return res;
+}
+
+function buildFlac(item) {
+  const p = item.parsed, src = new Uint8Array(item.buf);
+  const vc = buildVC(item);
+  const blocks = p.blocks.map(x => x.type === 4 ? { type: 4, data: vc } : x);
+  if (!blocks.some(x => x.type === 4)) blocks.splice(1, 0, { type: 4, data: vc });
+  const parts = [p.prefix, te.encode('fLaC')];
+  blocks.forEach((x, i) => {
+    const n = x.data.length;
+    parts.push(new Uint8Array([(i === blocks.length - 1 ? 0x80 : 0) | x.type, (n >> 16) & 255, (n >> 8) & 255, n & 255]), x.data);
+  });
+  parts.push(src.subarray(p.audioStart));
+  return concat(parts);
+}
+
+/* ---------------- OGG (Vorbis · Opus) ---------------- */
+const OGG_CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let r = i << 24; for (let k = 0; k < 8; k++) r = (r & 0x80000000) ? ((r << 1) ^ 0x04C11DB7) : (r << 1); t[i] = r >>> 0; }
+  return t;
+})();
+function oggCrc(page) { let c = 0; for (let i = 0; i < page.length; i++) c = ((c << 8) ^ OGG_CRC[((c >>> 24) ^ page[i]) & 255]) >>> 0; return c; }
+
+function readOggPage(b, o) {
+  if (o + 27 > b.length || ascii(b, o, 4) !== 'OggS') return null;
+  const nseg = b[o + 26], lacing = b.subarray(o + 27, o + 27 + nseg);
+  const dataLen = lacing.reduce((s, x) => s + x, 0);
+  return { off: o, type: b[o + 5], serial: le32(b, o + 14), lacing, dataOff: o + 27 + nseg, end: o + 27 + nseg + dataLen };
+}
+
+function parseOgg(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: 'OGG', frames: [], warnings: [], art: null, vendor: new Uint8Array(0) };
+  const first = readOggPage(b, 0);
+  if (!first) throw new Error('OGG 페이지를 읽지 못했습니다');
+  res.serial = first.serial;
+  const packets = []; let cur = [], o = 0, need = 0, pages = 0;
+  while (true) {
+    const pg = readOggPage(b, o);
+    if (!pg) throw new Error('OGG 헤더가 잘려 있습니다');
+    if (pg.serial !== res.serial) throw new Error('여러 스트림이 섞인 OGG는 지원하지 않습니다');
+    let d = pg.dataOff;
+    for (const len of pg.lacing) {
+      cur.push(b.subarray(d, d + len)); d += len;
+      if (len < 255) { packets.push(concat(cur)); cur = []; }
+    }
+    o = pg.end; pages++;
+    if (!need && packets.length) {
+      const h = packets[0];
+      if (ascii(h, 1, 6) === 'vorbis' && h[0] === 1) { need = 3; res.codec = 'Vorbis'; res.magic = 7; }
+      else if (ascii(h, 0, 8) === 'OpusHead') { need = 2; res.codec = 'Opus'; res.magic = 8; }
+      else throw new Error('Vorbis·Opus가 아닌 OGG(예: Ogg FLAC)는 지원하지 않습니다');
+    }
+    if (need && packets.length >= need && !cur.length) break;
+  }
+  res.firstPage = b.subarray(0, first.end);
+  res.headerPackets = packets.slice(0, need);
+  res.headerPages = pages;
+  res.audioStart = o;
+  res.audioLen = b.length - o;
+  const c = packets[1];
+  const end = parseVC(c, res.magic, res);
+  res.commentMagic = c.subarray(0, res.magic);
+  res.commentTail = c.subarray(end);  // Vorbis framing bit, Opus 여분 데이터
+  res.version = 'Ogg ' + res.codec;
+  res.tagInfo = 'Vorbis Comment';
+  return res;
+}
+
+function makeOggPage(type, done, serial, seq, lacing, data) {
+  const h = new Uint8Array(27 + lacing.length);
+  h.set([0x4F, 0x67, 0x67, 0x53, 0, type]);
+  if (!done) h.fill(0xFF, 6, 14);        // 끝나는 패킷이 없으면 granule = -1
+  h.set(le32b(serial), 14); h.set(le32b(seq), 18);
+  h[26] = lacing.length; h.set(lacing, 27);
+  const page = concat([h, ...data]);
+  page.set(le32b(oggCrc(page)), 22);
+  return page;
+}
+
+function buildOgg(item) {
+  const p = item.parsed, b = new Uint8Array(item.buf);
+  const comment = concat([p.commentMagic, buildVC(item), p.commentTail]);
+  const packets = [comment, ...p.headerPackets.slice(2)];
+  const out = [p.firstPage];
+  let seq = 1, lacing = [], data = [], continued = false, done = false;
+  const flush = (midPacket) => {
+    out.push(makeOggPage(continued ? 1 : 0, done, p.serial, seq++, lacing, data));
+    continued = midPacket; lacing = []; data = []; done = false;
+  };
+  for (const pk of packets) {
+    let off = 0;
+    while (true) {
+      const take = Math.min(255, pk.length - off);
+      lacing.push(take); data.push(pk.subarray(off, off + take)); off += take;
+      const finished = take < 255;
+      if (finished) done = true;
+      if (lacing.length === 255) flush(!finished);
+      if (finished) break;
+    }
+  }
+  if (lacing.length) flush(false);
+
+  // 헤더 페이지 수가 달라졌으면 뒤 페이지 번호를 다시 매기고 CRC를 다시 계산
+  const shift = seq - p.headerPages;
+  if (shift === 0) { out.push(b.subarray(p.audioStart)); return concat(out); }
+  let o = p.audioStart;
+  while (o < b.length) {
+    const pg = readOggPage(b, o);
+    if (!pg) { out.push(b.subarray(o)); break; }
+    const page = b.slice(pg.off, pg.end);
+    if (pg.serial === p.serial) {
+      page.set(le32b(le32(page, 18) + shift), 18);
+      page.set([0, 0, 0, 0], 22);
+      page.set(le32b(oggCrc(page)), 22);
+    }
+    out.push(page);
+    o = pg.end;
+  }
+  return concat(out);
+}
+
+/* ---------------- WAV · AIFF (청크 구조) ---------------- */
+const INFO_MAP = { INAM: 'TIT2', IART: 'TPE1', IPRD: 'TALB', ICRD: 'TYER', IGNR: 'TCON', ICMT: 'COMM', ITRK: 'TRCK', IPRT: 'TRCK', ICOP: 'TCOP', IMUS: 'TCOM', IWRI: 'TEXT' };
+const AIFF_MAP = { NAME: 'TIT2', AUTH: 'TPE1', '(c) ': 'TCOP', ANNO: 'COMM' };
+
+function iffChunks(b, start, end, le) {
+  const out = [];
+  let o = start;
+  while (o + 8 <= end) {
+    const size = le ? le32(b, o + 4) : u32(b, o + 4);
+    const next = o + 8 + size + (size & 1);
+    out.push({ id: ascii(b, o, 4), off: o, size, dataOff: o + 8, end: Math.min(next, end) });
+    o = next;
+  }
+  return out;
+}
+function iffChunk(id, data, le) {
+  const n = data.length;
+  return concat([te.encode(id), le ? le32b(n) : be32b(n), data, new Uint8Array(n & 1)]);
+}
+function valuesById(item) {
+  const byId = {};
+  for (const f of item.parsed.frames) {
+    if (f.raw || !f.text || f.id in byId) continue;
+    const v = item.values.get(f)?.text;
+    if (v !== undefined) byId[f.id] = v;
+  }
+  return byId;
+}
+
+function parseWav(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: null, frames: [], fallback: [], warnings: [], art: null, audioLen: 0 };
+  res.riffEnd = Math.min(8 + le32(b, 4), b.length);
+  res.chunks = iffChunks(b, 12, res.riffEnd, true);
+  const info = [];
+  for (const c of res.chunks) {
+    if (c.id === 'LIST' && ascii(b, c.dataOff, 4) === 'INFO') {
+      res.info = c;
+      for (const s of iffChunks(b, c.dataOff + 4, c.dataOff + c.size, true)) {
+        if (INFO_MAP[s.id]) info.push({ id: INFO_MAP[s.id], src: looseSrc(stripTrailingZero(b.subarray(s.dataOff, s.dataOff + s.size))) });
+      }
+    } else if (/^(id3 |ID3 )$/.test(c.id) && ascii(b, c.dataOff, 3) === 'ID3') {
+      res.id3Chunk = c;
+      parseId3Into(b.subarray(c.dataOff, c.dataOff + c.size), res);
+    } else if (c.id === 'data') res.audioLen = c.size;
+  }
+  for (const x of info) res.fallback.push({ ...x, note: res.id3Chunk ? 'INFO에서 가져옴' : 'RIFF INFO' });
+  res.tagInfo = [res.info ? 'RIFF INFO' : null, res.version ? 'ID3v' + res.version : null].filter(Boolean).join(' + ') || '태그 없음';
+  return res;
+}
+
+function buildWav(item) {
+  const p = item.parsed, b = new Uint8Array(item.buf), byId = valuesById(item);
+  const id3 = iffChunk('id3 ', buildId3(item), true);
+  const parts = [];
+  for (const c of p.chunks) {
+    if (c === p.info) {
+      // INFO에는 인코딩 표시가 없음: 요즘 도구들(foobar2000, Mp3tag 등)처럼 UTF-8로 쓴다
+      const subs = iffChunks(b, c.dataOff + 4, c.dataOff + c.size, true).map(s => {
+        const id = INFO_MAP[s.id];
+        if (!id || byId[id] === undefined) return b.subarray(s.off, s.end);
+        return byId[id] ? iffChunk(s.id, concat([te.encode(byId[id]), new Uint8Array(1)]), true) : null;
+      }).filter(Boolean);
+      parts.push(iffChunk('LIST', concat([te.encode('INFO'), ...subs]), true));
+    } else if (c === p.id3Chunk) parts.push(id3);
+    else parts.push(b.subarray(c.off, c.end));
+  }
+  if (!p.id3Chunk && item.fields.length) parts.push(id3);
+  const body = concat(parts);
+  return concat([te.encode('RIFF'), le32b(body.length + 4), te.encode('WAVE'), body, b.subarray(p.riffEnd)]);
+}
+
+function parseAiff(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: null, frames: [], fallback: [], warnings: [], art: null, audioLen: 0 };
+  res.formType = ascii(b, 8, 4);
+  res.formEnd = Math.min(8 + u32(b, 4), b.length);
+  res.chunks = iffChunks(b, 12, res.formEnd, false);
+  const text = [];
+  for (const c of res.chunks) {
+    if (AIFF_MAP[c.id]) text.push({ id: AIFF_MAP[c.id], src: looseSrc(stripTrailingZero(b.subarray(c.dataOff, c.dataOff + c.size))) });
+    else if (/^(ID3 |id3 )$/.test(c.id) && ascii(b, c.dataOff, 3) === 'ID3') {
+      res.id3Chunk = c;
+      parseId3Into(b.subarray(c.dataOff, c.dataOff + c.size), res);
+    } else if (c.id === 'SSND') res.audioLen = c.size;
+  }
+  for (const x of text) res.fallback.push({ ...x, note: res.id3Chunk ? 'AIFF 텍스트에서 가져옴' : 'AIFF 텍스트' });
+  res.tagInfo = [text.length ? 'AIFF 텍스트' : null, res.version ? 'ID3v' + res.version : null].filter(Boolean).join(' + ') || '태그 없음';
+  return res;
+}
+
+function buildAiff(item) {
+  const p = item.parsed, b = new Uint8Array(item.buf);
+  const id3 = iffChunk('ID3 ', buildId3(item), false);
+  const parts = p.chunks.map(c => c === p.id3Chunk ? id3 : b.subarray(c.off, c.end));
+  if (!p.id3Chunk && item.fields.length) parts.push(id3);
+  const body = concat(parts);
+  return concat([te.encode('FORM'), be32b(body.length + 4), te.encode(p.formType), body, b.subarray(p.formEnd)]);
+}
+
+/* ---------------- M4A (MP4 iTunes 태그) ---------------- */
+function mp4Atoms(b, start, end) {
+  const out = [];
+  let o = start;
+  while (o + 8 <= end) {
+    let size = u32(b, o), hdr = 8;
+    if (size === 1) { size = u32(b, o + 8) * 4294967296 + u32(b, o + 12); hdr = 16; }
+    else if (size === 0) size = end - o;
+    if (size < hdr) break;
+    out.push({ type: ascii(b, o + 4, 4), off: o, hdr, size, end: Math.min(o + size, end) });
+    o += size;
+  }
+  return out;
+}
+const mp4Child = (b, a, type, start) => a && mp4Atoms(b, start ?? a.off + a.hdr, a.end).find(x => x.type === type);
+function metaStart(b, meta) { return ascii(b, meta.off + meta.hdr + 8, 4) === 'hdlr' || u32(b, meta.off + meta.hdr) === 0 ? meta.off + meta.hdr + 4 : meta.off + meta.hdr; }
+
+/* stco / co64 (오디오 조각 위치표) 찾기 */
+function mp4ChunkTables(b, moov) {
+  const out = [];
+  for (const trak of mp4Atoms(b, moov.off + moov.hdr, moov.end).filter(a => a.type === 'trak')) {
+    const stbl = mp4Child(b, mp4Child(b, mp4Child(b, trak, 'mdia'), 'minf'), 'stbl');
+    if (!stbl) continue;
+    for (const t of mp4Atoms(b, stbl.off + stbl.hdr, stbl.end)) if (t.type === 'stco' || t.type === 'co64') out.push(t);
+  }
+  return out;
+}
+function firstChunkOffset(b, moov) {
+  const t = mp4ChunkTables(b, moov)[0];
+  if (!t || u32(b, t.off + t.hdr + 4) === 0) return null;
+  const p = t.off + t.hdr + 8;
+  return t.type === 'stco' ? u32(b, p) : u32(b, p) * 4294967296 + u32(b, p + 4);
+}
+
+function parseM4a(buf) {
+  const b = new Uint8Array(buf);
+  const res = { version: 'MP4', tagInfo: '태그 없음', frames: [], warnings: [], art: null };
+  const top = mp4Atoms(b, 0, b.length);
+  const moov = top.find(a => a.type === 'moov');
+  if (!moov) throw new Error('moov 정보를 찾지 못했습니다');
+  if (top.some(a => a.type === 'moof')) throw new Error('조각난(fragmented) MP4는 지원하지 않습니다');
+  res.audioLen = top.filter(a => a.type === 'mdat').reduce((s, a) => s + a.size, 0);
+  res.probe = firstChunkOffset(b, moov);
+  const udta = mp4Child(b, moov, 'udta');
+  const meta = mp4Child(b, udta, 'meta');
+  const ilst = meta && mp4Child(b, meta, 'ilst', metaStart(b, meta));
+  res.path = { moov, udta, meta, ilst };
+  if (!ilst) return res;
+  res.tagInfo = 'iTunes 태그';
+
+  for (const it of mp4Atoms(b, ilst.off + ilst.hdr, ilst.end)) {
+    const raw = { raw: true, data: b.subarray(it.off, it.end) };
+    const kids = mp4Atoms(b, it.off + it.hdr, it.end);
+    const data = kids.find(k => k.type === 'data');
+    if (!data || data.end - data.off < 16) { res.frames.push(raw); continue; }
+    const kind = u32(b, data.off + 8) & 0xFFFFFF;
+    const payload = b.subarray(data.off + 16, data.end);
+    if (it.type === 'covr' && !res.art && (kind === 13 || kind === 14)) res.art = URL.createObjectURL(new Blob([payload], { type: kind === 14 ? 'image/png' : 'image/jpeg' }));
+    if (kind !== 1 && kind !== 2) { res.frames.push(raw); continue; }
+    const text = kind === 1 ? utf8Src(payload) : { str: dec('utf-16be').decode(payload) };
+    const f = { kind: 'mp4', typeBytes: b.subarray(it.off + 4, it.off + 8), text };
+    if (it.type === '----') {
+      const name = kids.find(k => k.type === 'name');
+      const label = name ? dec('utf-8').decode(b.subarray(name.off + 12, name.end)) : '?';
+      f.id = '----:' + label; f.label = label;
+      f.prefix = concat(kids.filter(k => k.type === 'mean' || k.type === 'name').map(k => b.subarray(k.off, k.end)));
+    } else f.id = it.type;
+    res.frames.push(f);
+  }
+  return res;
+}
+
+function buildM4a(item) {
+  const p = item.parsed, b = new Uint8Array(item.buf);
+  const { moov, udta, meta, ilst } = p.path;
+  if (!ilst) return b.slice();
+  const atoms = [];
+  for (const f of p.frames) {
+    if (f.raw) { atoms.push(f.data); continue; }
+    const v = item.values.get(f)?.text ?? '';
+    if (!v) continue;
+    const payload = te.encode(v);
+    const data = concat([be32b(16 + payload.length), te.encode('data'), be32b(1), be32b(0), payload]);
+    const body = concat([f.prefix || new Uint8Array(0), data]);
+    atoms.push(concat([be32b(8 + body.length), f.typeBytes, body]));
+  }
+  const body = concat(atoms);
+  const newIlst = concat([be32b(8 + body.length), te.encode('ilst'), body]);
+  const delta = newIlst.length - (ilst.end - ilst.off);
+  const out = concat([b.subarray(0, ilst.off), newIlst, b.subarray(ilst.end)]);
+
+  // 상위 상자(meta·udta·moov) 크기 갱신
+  for (const a of [meta, udta, moov]) {
+    if (a.hdr === 16) {
+      const n = a.size + delta;
+      out.set(be32b(Math.floor(n / 4294967296)), a.off + 8); out.set(be32b(n >>> 0), a.off + 12);
+    } else out.set(be32b(a.size + delta), a.off);
+  }
+  // moov 뒤에 있는 오디오의 위치표(stco/co64)를 이동한 만큼 보정
+  if (delta) {
+    const newMoov = mp4Atoms(out, moov.off, moov.off + moov.size + delta)[0];
+    for (const t of mp4ChunkTables(out, newMoov)) {
+      const n = u32(out, t.off + t.hdr + 4);
+      let q = t.off + t.hdr + 8;
+      for (let i = 0; i < n; i++) {
+        if (t.type === 'stco') { const v = u32(out, q); if (v >= moov.end) out.set(be32b(v + delta), q); q += 4; }
+        else {
+          const v = u32(out, q) * 4294967296 + u32(out, q + 4);
+          if (v >= moov.end) { const nv = v + delta; out.set(be32b(Math.floor(nv / 4294967296)), q); out.set(be32b(nv >>> 0), q + 4); }
+          q += 8;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------------- 화면용 필드 ---------------- */
+function buildFields(p) {
+  const fields = [];
+  for (const f of p.frames) {
+    if (f.raw) continue;
+    if (f.kind === 'text' || f.kind === 'vc' || f.kind === 'mp4') fields.push({ frame: f, part: 'text', id: f.id, label: LABELS[f.id] || f.label || f.key || f.id });
+    if (f.kind === 'txxx') {
+      fields.push({ frame: f, part: 'desc', id: 'TXXX', label: 'TXXX 이름' });
+      fields.push({ frame: f, part: 'text', id: 'TXXX', label: 'TXXX 값' });
+    }
+    if (f.kind === 'comm') {
+      if (f.desc.bytes?.length || f.desc.str) fields.push({ frame: f, part: 'desc', id: f.id, label: LABELS[f.id] + ' 설명' });
+      fields.push({ frame: f, part: 'text', id: f.id, label: LABELS[f.id] });
+    }
+  }
+  // ID3v2에 없는 항목은 ID3v1 · WAV INFO · AIFF 텍스트에서 가져온다 (저장할 때 ID3v2로 들어감)
+  const have = new Set(p.frames.map(f => f.id));
+  for (const fb of p.fallback || []) {
+    if (have.has(fb.id) || (fb.src.bytes && !fb.src.bytes.length) || fb.src.str === '') continue;
+    have.add(fb.id);
+    const frame = fb.id === 'COMM' ? { id: fb.id, kind: 'comm', lang: 'kor', desc: { str: '' }, text: fb.src } : { id: fb.id, kind: 'text', text: fb.src };
+    p.frames.push(frame);
+    fields.push({ frame, part: 'text', id: fb.id, label: LABELS[fb.id], note: fb.note });
+  }
+  fields.sort((a, b) => rank(a.id) - rank(b.id));
+  return fields;
+}
+const rank = id => { const i = ORDER.indexOf(id); return i < 0 ? 100 : i; };
+
+/* ---------------- ID3v2.3 쓰기 ---------------- */
+function encodeFrameStrings(strs) {
+  const unicode = strs.some(s => /[^\x00-\x7f]/.test(s));
+  if (!unicode) return { enc: 0, parts: strs.map(s => te.encode(s)), term: new Uint8Array([0]) };
+  const parts = strs.map(s => {
+    const out = new Uint8Array(2 + s.length * 2);
+    out[0] = 0xFF; out[1] = 0xFE;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); out[2 + i*2] = c & 0xFF; out[3 + i*2] = c >> 8; }
+    return out;
+  });
+  return { enc: 1, parts, term: new Uint8Array([0, 0]) };
+}
+
+function frameBytes(id, flags, data) {
+  const n = data.length;
+  return concat([te.encode(id), be32b(n), new Uint8Array([(flags >> 8) & 255, flags & 255]), data]);
+}
+
+function buildId3(item) {
+  const frames = [];
+  const val = (f, part) => item.values.get(f)?.[part];
+  for (const f of item.parsed.frames) {
+    if (f.raw) { frames.push(frameBytes(f.id, f.keepFlags || 0, f.data)); continue; }
+    const text = val(f, 'text') ?? '';
+    if (f.kind === 'text') {
+      if (!text) continue;
+      const e = encodeFrameStrings([text]);
+      frames.push(frameBytes(f.id, 0, concat([new Uint8Array([e.enc]), e.parts[0]])));
+    } else if (f.kind === 'txxx') {
+      const e = encodeFrameStrings([val(f, 'desc') ?? '', text]);
+      frames.push(frameBytes(f.id, 0, concat([new Uint8Array([e.enc]), e.parts[0], e.term, e.parts[1]])));
+    } else if (f.kind === 'comm') {
+      if (!text) continue;
+      const e = encodeFrameStrings([val(f, 'desc') ?? '', text]);
+      const lang = te.encode((f.lang + '   ').slice(0, 3));
+      frames.push(frameBytes(f.id, 0, concat([new Uint8Array([e.enc]), lang, e.parts[0], e.term, e.parts[1]])));
+    }
+  }
+  const body = concat([...frames, new Uint8Array(512)]); // 패딩: 다른 프로그램이 태그를 고칠 때 파일 재작성 방지
+  const n = body.length;
+  return concat([new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, (n >> 21) & 0x7F, (n >> 14) & 0x7F, (n >> 7) & 0x7F, n & 0x7F]), body]);
+}
+
+function buildMp3(item, stripV1) {
+  const p = item.parsed, src = new Uint8Array(item.buf);
+  return concat([buildId3(item), src.subarray(p.audioStart, stripV1 ? p.audioEnd : src.length)]);
+}
+
+function buildOutput(item, stripV1) { return WRITERS[item.format](item, stripV1); }
+
+/* 저장한 파일을 다시 읽어 태그 값과 오디오가 그대로인지 확인 */
+function verify(item, out) {
+  try {
+    const re = parseFile(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength), item.format);
+    if (['mp3', 'aac', 'wav', 'aiff'].includes(item.format) && item.fields.length && re.version !== '2.3') return { ok: false, msg: 'ID3 태그를 다시 읽지 못했습니다' };
+    const got = re.frames.filter(f => !f.raw);
+    for (const f of item.parsed.frames) {
+      if (f.raw) continue;
+      const text = item.values.get(f)?.text ?? '';
+      if (!text) continue;
+      if (!got.some(g => g.id === f.id && displayOf(g.text) === text)) return { ok: false, msg: `${LABELS[f.id] || f.label || f.id} 값이 다릅니다` };
+    }
+    if (re.audioLen !== item.parsed.audioLen) return { ok: false, msg: '오디오 길이가 다릅니다' };
+    if (item.format === 'm4a' && item.parsed.probe != null) {
+      const a = new Uint8Array(item.buf).subarray(item.parsed.probe, item.parsed.probe + 64);
+      const b = out.subarray(re.probe, re.probe + 64);
+      if (a.length !== b.length || a.some((x, i) => x !== b[i])) return { ok: false, msg: '오디오 위치표가 맞지 않습니다' };
+    }
+    return { ok: true };
+  } catch (e) { return { ok: false, msg: e.message }; }
+}
+
+/* ---------------- 메모리 절약 · ZIP ---------------- */
+/* 파싱 결과가 원본 버퍼 일부(subarray)를 붙잡지 않도록 작은 조각만 복사해 둔다 → 원본 버퍼는 바로 해제 */
+function detach(o, seen = new Set()) {
+  if (!o || typeof o !== 'object' || seen.has(o)) return o;
+  seen.add(o);
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (v instanceof Uint8Array) o[k] = v.slice();
+    else if (v && typeof v === 'object') detach(v, seen);
+  }
+  return o;
+}
+
+const CRC32 = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; }
+  return t;
+})();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC32[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function fmtSize(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB'; }
+
+/* 무압축(STORE) ZIP: 곡 파일(Blob)을 복사하지 않고 이어 붙이기만 한다. 4GB·65535개를 넘으면 ZIP64 */
+function makeZip(entries) {   // entries: [{ name, blob, size, crc }]
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const M32 = 0xFFFFFFFF, LIM = makeZip.limit ?? M32;
+  const set64 = (v, o, n) => { v.setUint32(o, n >>> 0, true); v.setUint32(o + 4, Math.floor(n / 4294967296), true); };
+  const parts = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = te.encode(e.name);
+    const big = e.size >= LIM || offset >= LIM;
+    // 로컬 헤더
+    const lx = e.size >= LIM ? 20 : 0;
+    const lh = new DataView(new ArrayBuffer(30 + name.length + lx));
+    lh.setUint32(0, 0x04034B50, true); lh.setUint16(4, big ? 45 : 20, true); lh.setUint16(6, 0x0800, true); // UTF-8 이름
+    lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, e.crc, true);
+    lh.setUint32(18, lx ? M32 : e.size, true); lh.setUint32(22, lx ? M32 : e.size, true);
+    lh.setUint16(26, name.length, true); lh.setUint16(28, lx, true);
+    new Uint8Array(lh.buffer).set(name, 30);
+    if (lx) { lh.setUint16(30 + name.length, 1, true); lh.setUint16(32 + name.length, 16, true); set64(lh, 34 + name.length, e.size); set64(lh, 42 + name.length, e.size); }
+    parts.push(lh.buffer, e.blob);
+    // 중앙 디렉터리
+    const z = []; if (e.size >= LIM) z.push(e.size, e.size); if (offset >= LIM) z.push(offset);
+    const cx = z.length ? 4 + z.length * 8 : 0;
+    const ch = new DataView(new ArrayBuffer(46 + name.length + cx));
+    ch.setUint32(0, 0x02014B50, true); ch.setUint16(4, 45, true); ch.setUint16(6, big ? 45 : 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, e.crc, true);
+    ch.setUint32(20, e.size >= LIM ? M32 : e.size, true); ch.setUint32(24, e.size >= LIM ? M32 : e.size, true);
+    ch.setUint16(28, name.length, true); ch.setUint16(30, cx, true);
+    ch.setUint32(42, offset >= LIM ? M32 : offset, true);
+    new Uint8Array(ch.buffer).set(name, 46);
+    if (cx) { ch.setUint16(46 + name.length, 1, true); ch.setUint16(48 + name.length, z.length * 8, true); z.forEach((n, i) => set64(ch, 50 + name.length + i * 8, n)); }
+    central.push(ch.buffer);
+    offset += 30 + name.length + lx + e.size;
+  }
+  const cdSize = central.reduce((s, c) => s + c.byteLength, 0), cdOff = offset;
+  const zip64 = cdOff >= LIM || entries.length >= 0xFFFF;
+  const tail = [];
+  if (zip64) {
+    const r = new DataView(new ArrayBuffer(56 + 20));
+    r.setUint32(0, 0x06064B50, true); set64(r, 4, 44); r.setUint16(12, 45, true); r.setUint16(14, 45, true);
+    set64(r, 24, entries.length); set64(r, 32, entries.length); set64(r, 40, cdSize); set64(r, 48, cdOff);
+    r.setUint32(56, 0x07064B50, true); set64(r, 64, cdOff + cdSize); r.setUint32(72, 1, true);
+    tail.push(r.buffer);
+  }
+  const eo = new DataView(new ArrayBuffer(22));
+  eo.setUint32(0, 0x06054B50, true);
+  eo.setUint16(8, zip64 ? 0xFFFF : entries.length, true); eo.setUint16(10, zip64 ? 0xFFFF : entries.length, true);
+  eo.setUint32(12, cdSize, true); eo.setUint32(16, zip64 ? M32 : cdOff, true);
+  tail.push(eo.buffer);
+  return new Blob([...parts, ...central, ...tail], { type: 'application/zip' });
+}
+
+/* ---------------- 상태 ---------------- */
+const $ = id => document.getElementById(id);
+const items = [];     // { file, format, label, parsed, fields, enc, edits, values, open, checked, out, verify }
+const rejected = [];  // 지원하지 않는 파일 이름
+let step = 1;
+let zipBlob = null;
+
+function recompute(item) {
+  item.values = new Map();
+  for (const fd of item.fields) {
+    const edited = item.edits.get(fd);
+    const v = edited !== undefined ? edited : fixSrc(fd.frame[fd.part], item.enc);
+    if (!item.values.has(fd.frame)) item.values.set(fd.frame, {});
+    item.values.get(fd.frame)[fd.part] = v;
+  }
+}
+const valueOf = (item, fd) => item.values.get(fd.frame)[fd.part];
+const isChanged = (item, fd) => valueOf(item, fd) !== displayOf(fd.frame[fd.part]);
+const changedCount = item => item.fields.filter(fd => isChanged(item, fd)).length;
+const tagsChanged = item => item.fields.some(fd => !fd.isName && isChanged(item, fd));
+
+/* 파일 이름도 태그처럼 복구한다 (ZIP·옛 프로그램에서 "Æ÷±âÇÏÁö.mp3"처럼 깨진 이름) */
+function nameField(file) {
+  const m = file.name.match(/^(.*?)(\.[^.]*)?$/);
+  const frame = { id: 'FILENAME', kind: 'name', text: { str: m[1] }, ext: m[2] || '' };
+  return { frame, part: 'text', id: frame.ext || '확장자 없음', label: '파일 이름', note: '확장자 제외', isName: true };
+}
+function outName(item) {
+  const fd = item.fields.find(f => f.isName);
+  const stem = valueOf(item, fd).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || fd.frame.text.str;
+  return stem + fd.frame.ext;
+}
+function pick(item, ids) { const fd = item.fields.find(f => ids.includes(f.id) && f.part === 'text'); return fd ? valueOf(item, fd) : ''; }
+function songLine(item) { return [pick(item, ARTIST_IDS), pick(item, TITLE_IDS)].filter(Boolean).join(' · '); }
+
+function invalidate(item) {
+  if (item.out) URL.revokeObjectURL(item.out.url);
+  item.out = null; item.verify = null; zipBlob = null;
+}
+function invalidateAll() { items.forEach(invalidate); }
+
+async function addFiles(fileList) {
+  for (const file of fileList) {
+    let buf = await file.arrayBuffer();
+    const format = detectFormat(new Uint8Array(buf), file.name);
+    if (!format) { rejected.push(file.name); continue; }
+    let parsed;
+    try { parsed = detach(parseFile(buf, format)); }
+    catch (e) { parsed = { version: null, tagInfo: '읽기 실패', frames: [], warnings: [e.message], art: null, readError: true }; }
+    buf = null; // 원본은 들고 있지 않는다: 적용할 때 디스크에서 다시 읽음
+    const label = format === 'ogg' && parsed.codec === 'Opus' ? 'Opus' : FORMAT_LABEL[format];
+    const item = { file, format, label, parsed, fields: [nameField(file), ...buildFields(parsed)], enc: $('globalEnc').value, edits: new Map(), values: new Map(), open: false, out: null, verify: null };
+    recompute(item);
+    item.checked = changedCount(item) > 0 && !parsed.readError; // 깨진 곡만 기본 선택
+    items.push(item);
+  }
+  if (items.length === 1) items[0].open = true;
+  render();
+}
+
+/* ---------------- 화면 ---------------- */
+function goto(n) { step = n; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+function render() {
+  const reached = { 1: true, 2: items.length > 0, 3: items.some(i => i.checked && i.out) };
+  document.querySelectorAll('.step').forEach(s => {
+    const k = +s.dataset.step;
+    s.classList.toggle('active', k === step);
+    s.classList.toggle('done', k !== step && reached[k]);
+  });
+  $('step1').classList.toggle('hidden', step !== 1);
+  $('step2').classList.toggle('hidden', step !== 2);
+  $('step3').classList.toggle('hidden', step !== 3);
+  if (step === 1) renderStep1();
+  if (step === 2) renderStep2();
+  if (step === 3) renderStep3();
+}
+
+function renderStep1() {
+  const chips = $('chips');
+  chips.innerHTML = '';
+  items.forEach((item, idx) => {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    const n = changedCount(item);
+    c.innerHTML = `<span class="nm"></span><span class="badge ${item.parsed.readError ? 'err' : n ? 'warn' : 'ok'}">${item.label} · ${item.parsed.readError ? '읽기 실패' : n ? '깨짐' : '정상'}</span><button title="빼기">✕</button>`;
+    c.querySelector('.nm').textContent = item.file.name;
+    c.querySelector('button').onclick = () => { invalidate(item); items.splice(idx, 1); render(); };
+    chips.appendChild(c);
+  });
+  rejected.forEach((name, idx) => {
+    const c = document.createElement('span');
+    c.className = 'chip bad';
+    c.innerHTML = `<span class="nm"></span><span>지원하지 않는 형식</span><button title="닫기">✕</button>`;
+    c.querySelector('.nm').textContent = name;
+    c.querySelector('button').onclick = () => { rejected.splice(idx, 1); render(); };
+    chips.appendChild(c);
+  });
+  const broken = items.filter(i => changedCount(i)).length;
+  $('hint1').innerHTML = items.length
+    ? `<b>${items.length}</b>곡 (${fmtSize(items.reduce((s, i) => s + i.file.size, 0))})을 가져왔습니다 · 깨진 곡 <b>${broken}</b>곡. 더 가져오거나 다음 단계로 넘어가세요.`
+    : '곡을 가져온 뒤 다음 단계에서 깨진 태그를 확인합니다.';
+  $('btnNext1').disabled = !items.length;
+  $('btnClear').classList.toggle('hidden', !items.length && !rejected.length);
+}
+
+function renderStep2() {
+  const list = $('songList');
+  list.innerHTML = '';
+  items.forEach((item, idx) => list.appendChild(songCard(item, idx)));
+  updateStep2Bar();
+}
+
+function updateStep2Bar() {
+  const sel = items.filter(i => i.checked).length;
+  const selectable = items.filter(i => !i.parsed.readError).length;
+  const broken = items.filter(i => changedCount(i)).length;
+  const all = $('chkAll');
+  all.checked = sel > 0 && sel === selectable;
+  all.indeterminate = sel > 0 && sel < selectable;
+  $('summary2').innerHTML = `${items.length}곡 중 깨진 곡 <b>${broken}</b> · 선택 <b>${sel}</b>`;
+  $('btnApply').disabled = !sel;
+  $('btnApply').textContent = sel ? `선택한 ${sel}곡 적용 →` : '곡을 선택하세요';
+}
+
+function songCard(item, idx) {
+  const p = item.parsed;
+  const card = document.createElement('div');
+  card.className = 'song' + (item.open ? ' open' : '') + (item.checked ? '' : ' unchecked');
+  card.innerHTML = `
+    <div class="song-head">
+      <input type="checkbox" class="row-chk" title="적용할 곡으로 선택" />
+      ${p.art ? `<img class="art" src="${p.art}" alt="">` : '<div class="art">🎵</div>'}
+      <div class="song-info"><div class="song-name"></div><div class="song-sub"></div></div>
+      <span class="badge"></span>
+      <span class="chev">▼</span>
+    </div>`;
+  const chk = card.querySelector('.row-chk');
+  chk.checked = item.checked;
+  chk.disabled = !!item.parsed.readError;
+  chk.onclick = e => e.stopPropagation();
+  chk.onchange = () => { item.checked = chk.checked; card.classList.toggle('unchecked', !chk.checked); updateStep2Bar(); };
+  card.querySelector('.song-head').onclick = () => {
+    item.open = !item.open;
+    card.replaceWith(songCard(item, idx));
+  };
+  updateHead(item, card);
+  if (item.open) card.appendChild(songBody(item, idx, card));
+  return card;
+}
+
+function updateHead(item, card) {
+  const n = changedCount(item);
+  const badge = card.querySelector('.badge');
+  badge.className = 'badge ' + (item.parsed.readError ? 'err' : n ? 'warn' : 'ok');
+  badge.textContent = item.parsed.readError ? '수정 불가' : n ? `깨짐 ${n}개 복구` : '이상 없음';
+  const nm = card.querySelector('.song-name');
+  nm.textContent = outName(item);
+  nm.title = outName(item) !== item.file.name ? '원래 이름: ' + item.file.name : '';
+  const sub = card.querySelector('.song-sub');
+  const line = songLine(item);
+  const tagInfo = `${item.label} · ${item.parsed.tagInfo}`;
+  sub.innerHTML = '';
+  if (line) {
+    const s = document.createElement('span');
+    s.className = n ? 'fixed' : '';
+    s.textContent = line;
+    sub.append(s, ` · ${tagInfo}`);
+  } else sub.textContent = tagInfo;
+}
+
+function songBody(item, idx, card) {
+  const body = document.createElement('div');
+  body.className = 'song-body';
+  body.innerHTML = `
+    <div class="song-tools">
+      <span>${(item.file.size / 1048576).toFixed(1)} MB</span>
+      <span class="grow"></span>
+      <label class="opt">이 곡의 원본 인코딩 <select class="enc"></select></label>
+      <button class="btn btn-secondary btn-sm btn-remove">목록에서 빼기</button>
+    </div>
+    <table>
+      <thead><tr><th>항목</th><th>현재 (플레이어에 보이는 모습)</th><th>복구 후 (직접 수정 가능)</th></tr></thead>
+      <tbody></tbody>
+    </table>`;
+  const sel = body.querySelector('.enc');
+  sel.innerHTML = $('globalEnc').innerHTML;
+  sel.value = item.enc;
+  sel.onchange = () => { item.enc = sel.value; item.edits.clear(); recompute(item); invalidate(item); card.replaceWith(songCard(item, idx)); updateStep2Bar(); };
+  body.querySelector('.btn-remove').onclick = () => { invalidate(item); items.splice(idx, 1); if (!items.length) goto(1); else renderStep2(); };
+
+  const tbody = body.querySelector('tbody');
+  if (item.fields.length < 2) tbody.innerHTML = '<tr class="empty-row"><td colspan="3">읽을 수 있는 텍스트 태그가 없습니다</td></tr>';
+  for (const fd of item.fields) {
+    const orig = displayOf(fd.frame[fd.part]);
+    const cur = valueOf(item, fd);
+    const tr = document.createElement('tr');
+    if (cur !== orig) tr.className = 'changed';
+    tr.innerHTML = `<td class="label"></td><td class="orig"></td><td><input class="field-input"></td>`;
+    tr.querySelector('.label').innerHTML = `${escapeHtml(fd.label)}<small>${escapeHtml(fd.id.replace(/^----:/, ''))}${fd.note ? ' · ' + escapeHtml(fd.note) : ''}</small>`;
+    tr.querySelector('.orig').textContent = orig || '—';
+    const input = tr.querySelector('input');
+    input.value = cur;
+    input.oninput = () => {
+      item.edits.set(fd, input.value);
+      item.values.get(fd.frame)[fd.part] = input.value;
+      tr.classList.toggle('changed', input.value !== orig);
+      invalidate(item);
+      updateHead(item, card);
+      updateStep2Bar();
+    };
+    tbody.appendChild(tr);
+  }
+
+  const notes = [...item.parsed.warnings];
+  if (item.parsed.v1 && $('optStripV1').checked) notes.push('ID3v1 태그는 제거됩니다');
+  if (item.format === 'aiff' && item.fields.some(f => f.note)) notes.push('AIFF 텍스트 정보는 ID3 태그로 옮겨 저장합니다');
+  if (notes.length) {
+    const w = document.createElement('div');
+    w.className = 'warns';
+    w.innerHTML = notes.map(n => `⚠️ ${escapeHtml(n)}`).join('<br>');
+    body.appendChild(w);
+  }
+  return body;
+}
+
+function renderStep3() {
+  const done = items.filter(i => i.checked && i.out);
+  const ok = done.filter(i => i.verify.ok).length;
+  const total = done.reduce((s, i) => s + i.out.size, 0);
+  $('summary3').innerHTML = `<b>${done.length}</b>곡 (${fmtSize(total)}) 적용 완료 · 확인 통과 <b>${ok}</b>곡${ok < done.length ? ` · <span style="color:var(--danger)">실패 ${done.length - ok}곡</span>` : ''}`
+    + (total >= 1073741824 && done.length > 1 ? `<br><span style="color:var(--accent2)">⚠️ 전체가 ${fmtSize(total)}입니다. ZIP은 압축 없이 묶기만 해서 빠르지만, 디스크 여유 공간이 부족하면 곡별 다운로드를 권장합니다.</span>` : '');
+  $('btnZip').classList.toggle('hidden', done.length < 2);
+  const list = $('resultList');
+  list.innerHTML = '';
+  for (const item of done) {
+    const r = document.createElement('div');
+    r.className = 'result';
+    r.innerHTML = `
+      <span class="${item.verify.ok ? 'ok' : 'bad'}">${item.verify.ok ? '✔' : '✖'}</span>
+      <div class="song-info"><div class="song-name"></div><div class="song-sub"></div></div>
+      <a class="btn btn-sm">💾 다운로드</a>`;
+    const name = outName(item);
+    r.querySelector('.song-name').textContent = name;
+    r.querySelector('.song-sub').textContent = !item.verify.ok ? '확인 실패: ' + item.verify.msg
+      : [name !== item.file.name ? '이름 변경: ' + item.file.name : null, item.out.nameOnly ? '태그는 원본 그대로' : songLine(item) || '확인 완료'].filter(Boolean).join(' · ');
+    const a = r.querySelector('a');
+    if (item.out.failed) a.remove(); else { a.href = item.out.url; a.download = name; }
+    list.appendChild(r);
+  }
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c])); }
+
+async function applySelected() {
+  const strip = $('optStripV1').checked;
+  const todo = items.filter(i => i.checked && !i.out && !i.parsed.readError);
+  const btn = $('btnApply');
+  btn.disabled = true;
+  try {
+    for (const [n, item] of todo.entries()) {
+      btn.textContent = `적용 중 ${n + 1}/${todo.length}…`;
+      await new Promise(r => setTimeout(r));   // 진행 표시가 보이도록 화면에 양보
+      const nameOnly = !tagsChanged(item) && !(item.parsed.v1 && strip);
+      try {
+        item.buf = await item.file.arrayBuffer();   // 이 곡을 처리하는 동안만 원본을 메모리에 둔다
+        const out = nameOnly ? new Uint8Array(item.buf) : buildOutput(item, strip);
+        const blob = nameOnly ? item.file : new Blob([out], { type: FORMAT_MIME[item.format] });
+        item.verify = nameOnly ? { ok: true } : verify(item, out);
+        item.out = { blob, url: URL.createObjectURL(blob), size: out.length, crc: crc32(out), nameOnly };
+      } catch (e) {
+        item.verify = { ok: false, msg: '원본 파일을 다시 읽지 못했습니다 (옮기거나 지웠나요?)' };
+        item.out = { blob: new Blob([]), url: '', size: 0, crc: 0, failed: true };
+      } finally { item.buf = null; }
+    }
+  } finally { btn.disabled = false; }
+  goto(3);
+}
+
+function downloadZip() {
+  if (!zipBlob) {
+    const used = new Set(), entries = [];
+    for (const it of items.filter(i => i.checked && i.out && !i.out.failed)) {
+      const base = outName(it);
+      let name = base, n = 1;
+      while (used.has(name.toLowerCase())) name = base.replace(/(\.\w+)?$/, ` (${n++})$1`);
+      used.add(name.toLowerCase());
+      entries.push({ name, blob: it.out.blob, size: it.out.size, crc: it.out.crc });
+    }
+    zipBlob = makeZip(entries);
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(zipBlob); a.download = 'tag_fixed_songs.zip'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+/* ---------------- 이벤트 ---------------- */
+const dz = $('dropzone');
+dz.onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('dragover'); };
+dz.ondragleave = () => dz.classList.remove('dragover');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('dragover'); addFiles([...e.dataTransfer.files]); };
+
+document.querySelectorAll('.step').forEach(s => s.onclick = () => { if (s.classList.contains('done')) goto(+s.dataset.step); });
+$('btnNext1').onclick = () => goto(2);
+$('btnClear').onclick = () => { invalidateAll(); items.length = 0; rejected.length = 0; render(); };
+$('btnBack2').onclick = () => goto(1);
+$('btnApply').onclick = applySelected;
+$('btnBack3').onclick = () => goto(2);
+$('btnZip').onclick = downloadZip;
+$('btnRestart').onclick = () => { invalidateAll(); items.length = 0; rejected.length = 0; goto(1); };
+
+$('chkAll').onchange = e => { items.forEach(i => i.checked = e.target.checked && !i.parsed.readError); renderStep2(); };
+$('globalEnc').onchange = () => {
+  for (const it of items) { it.enc = $('globalEnc').value; it.edits.clear(); recompute(it); invalidate(it); }
+  renderStep2();
+};
+$('optStripV1').onchange = () => { items.filter(i => i.parsed.v1).forEach(invalidate); renderStep2(); };
+</script>
+</body>
+</html>
