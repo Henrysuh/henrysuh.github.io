@@ -377,9 +377,22 @@ function decodeAs(bytes, enc) {
   try { return dec(enc, true).decode(bytes); } catch { return null; }
 }
 
+/* Latin-1로 읽은 모습이 진짜 서유럽 글자(포르투갈어 "Coração", "AÇÃO" 등)로 보이는가.
+   CP949 한글은 상위 바이트가 4개 이상 연달아 오거나 ¾ ¹ ° 같은 기호가 섞여 보이므로 구분된다. */
+const LATIN_LETTER = /[À-ÖØ-öø-ÿŒœŠšŸŽž]/;
+function looksLatin(s) {
+  const runs = s.match(/[^\x00-\x7F]+/g);
+  if (!runs) return true;
+  return runs.every(r => r.length <= 3 && [...r].every(c => LATIN_LETTER.test(c)));
+}
+
 function autoDecode(bytes) {
   if (isAscii(bytes)) return dec('windows-1252').decode(bytes);
-  return decodeAs(bytes, 'utf-8') ?? decodeAs(bytes, 'euc-kr') ?? dec('euc-kr').decode(bytes);
+  const utf8 = decodeAs(bytes, 'utf-8');
+  if (utf8 !== null) return utf8;
+  const latin = dec('windows-1252').decode(bytes);
+  if (looksLatin(latin)) return latin;
+  return decodeAs(bytes, 'euc-kr') ?? latin; // CP949로도 안 읽히면 원본 그대로
 }
 
 function fixSrc(src, enc) {
@@ -391,6 +404,7 @@ function fixSrc(src, enc) {
   }
   const mb = mojibakeBytes(src.str);
   if (!mb) return src.str;
+  if (enc === 'auto' && looksLatin(src.str)) return src.str; // "Coração"이 한자/한글로 바뀌지 않게
   const out = enc === 'auto' ? (decodeAs(mb, 'utf-8') ?? decodeAs(mb, 'euc-kr')) : decodeAs(mb, enc);
   if (out === null || out.includes('�')) return src.str;
   if (enc === 'auto' && !hasCJK(out)) return src.str; // 진짜 라틴 문자(é 등)는 건드리지 않음
